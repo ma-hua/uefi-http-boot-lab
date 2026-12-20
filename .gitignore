@@ -1,0 +1,7 @@
+firmware/
+evidence/
+*.fd
+*.efi
+*.pcap*
+*.log
+*.leases
