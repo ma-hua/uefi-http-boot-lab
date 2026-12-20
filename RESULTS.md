@@ -1,6 +1,20 @@
 # 实验观察记录
 
-以下为 2026 年 12 月 19–20 日的历史实验摘要，时间取自实验机。前两组使用 QEMU 8.2.2、Ubuntu OVMF 2024.02-2ubuntu0.10。第三组使用 QEMU 和 OVMF。公开版整理了路径和启动脚本，以下数据来自原实验。原始抓包、截图和日志未随仓库发布。
+LAB 01–03 为 2026 年 12 月 19–20 日的历史实验摘要，时间取自实验机。前两组使用 QEMU 8.2.2、Ubuntu OVMF 2024.02-2ubuntu0.10。第三组使用 QEMU 和 OVMF。公开版整理了路径和启动脚本，以下数据来自原实验。原始抓包、截图和日志未随仓库发布。
+
+<a id="lab00"></a>
+
+## 00 · 没有硬盘，UEFI 还能记住什么？
+
+[复现步骤](LAB-00.md) · 在 WSL2 的 Ubuntu 24.04 上使用 QEMU 8.2.2、TCG 和 OVMF 2024.02-2ubuntu0.10。三轮分别启动新的 QEMU 进程，使用同一份只读固件，不挂载虚拟硬盘和网卡。
+
+| 轮次 | 变量文件 | UEFI Shell 操作 | 串口实测 |
+|---|---|---|---|
+| 1 | a.fd，新副本 | `set Lab00 hello` | 返回 Shell 提示符 |
+| 2 | a.fd，沿用 | `set Lab00` | `Lab00 = hello` |
+| 3 | b.fd，新副本 | `set Lab00` | `Environment Variable 'Lab00' not defined` |
+
+这次对照验证了该固件下 Shell 变量的持久化。另用管理员权限在临时网络命名空间中检查了 KVM 和单个 TAP 接口。QEMU Monitor 显示 `kvm support: enabled`，虚拟网卡连接 tap1，tap1 接入 br0。此检查未运行客户机网络启动。全新 WSL 安装和可选 GTK 菜单操作未在本轮重做。
 
 ## 01 · 指定 URI 后还需要 DHCP 吗？
 
