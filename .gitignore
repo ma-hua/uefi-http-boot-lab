@@ -5,3 +5,4 @@ evidence/
 *.pcap*
 *.log
 *.leases
+disks/

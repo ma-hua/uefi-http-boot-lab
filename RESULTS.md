@@ -37,3 +37,20 @@ Stopped before next stage.
 ```
 
 这一轮读到了有效的模拟序列号，触发的是不匹配分支。未验证匹配或读取失败分支。序列号可由虚拟机配置修改，这个示例只演示字符串比较，不提供可信身份认证，也没有执行安装。
+
+<a id="lab04"></a>
+
+## 04 · GRUB 在加载内核前能读到什么？
+
+[操作步骤](LAB-04.md) · 本节为公开脚本复测。使用 Ubuntu 22.04、QEMU 6.2、KVM、GRUB 2.06、virt-fw-vars 24.1.1 和 Ubuntu 24.04 提供的 OVMF 2024.02-2ubuntu0.10。固定远端目标为 2.0.0，每轮替换一块模拟盘。
+
+| 磁盘 | 本地版本 | 本地状态 | 串口实测 | 原因 |
+|---|---|---|---|---|
+| current | 2.0.0 | complete | LOCAL | 版本相同 |
+| outdated | 1.0.0 | complete | UPDATE | 版本不同 |
+| broken | 2.0.0 | installing | STOP | 完成状态检查先于版本比较 |
+| empty | 无 | 无分区 | UNKNOWN | 找不到 LABSYS |
+
+四轮均取得三个 HTTP 文件，串口各输出一次判断。broken 和 current 的版本相同，结果不同，说明只看版本会漏掉未完成状态。卷标错误也可能导致 UNKNOWN，不能凭它断定盘上没有数据。
+
+另一次使用 OVMF 2022.02-3ubuntu0.22.04.7 的 current 测试中，服务器记录了 HEAD 200，固件随后显示 Unexpected network error，未进入 GRUB。具体原因尚未定位。
