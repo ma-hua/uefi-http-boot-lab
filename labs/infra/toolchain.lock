@@ -1,0 +1,19 @@
+# Ubuntu 22.04 上验证过的直接依赖。按实验实际使用的功能选择分组。
+base:
+  binutils-mingw-w64-x86-64: 2.38-3ubuntu1+9build1
+  dnsmasq-base: 2.91-0ubuntu0.22.04.2
+  gcc-mingw-w64-x86-64-posix: 10.3.0-14ubuntu1+24.3
+  iproute2: 5.15.0-1ubuntu2
+  python3: 3.10.6-1~22.04
+  python3-virt-firmware: 24.1.1-2~ubuntu22.04.1
+  python3-yaml: 5.4.1-1ubuntu1
+  qemu-system-x86: 1:6.2+dfsg-2ubuntu6.32
+  tcpdump: 4.99.1-3ubuntu0.1
+  util-linux: 2.37.2-4ubuntu3.6
+grub:
+  grub-common: 2.06-2ubuntu7.2
+  grub-efi-amd64-bin: 2.06-2ubuntu14.8
+storage:
+  e2fsprogs: 1.46.5-2ubuntu1.1
+  mtools: 4.0.33-1+really4.0.32-1build1
+  parted: 3.4-2ubuntu0.1

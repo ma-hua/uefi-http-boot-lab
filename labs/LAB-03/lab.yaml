@@ -1,0 +1,54 @@
+# LAB-03 · Delta 机器执行 Gamma 身份检查
+lab: LAB-03
+hostUser: labuser
+platform:
+  machine: q35
+  accelerator: kvm
+  cpu: host
+  video: VGA
+  display: none
+  serial: mon:stdio
+  firmware:
+    code: firmware/OVMF_CODE_4M.fd
+    template: firmware/OVMF_VARS_4M.fd
+    setup: paused-serial
+
+# S 在单独的 Linux 网络命名空间运行。所有 TAP 都接入这一座网桥。
+network:
+  bridge: br0
+  address: 192.0.2.1/24
+  httpPort: 80
+  dhcp:
+    enabled: true
+    pool: [192.0.2.101, 192.0.2.150]
+    lease: 10m
+    bootFiles:
+      C1: {http: gamma.efi}
+
+# 键是发布路径。efi 编译 C 源码，grub 将策略嵌入 EFI，file 发布静态资源。
+publish:
+  gamma.efi: {efi: src/gamma.c}
+
+# uri 从固件读取 URL，http 和 pxe 从 DHCP 取得 HTTP 或 TFTP 目标。
+machines:
+  C1:
+    vcpus: 1
+    memoryMiB: 512
+    nic:
+      model: virtio-net-pci
+      tap: tap1
+      mac: "52:54:00:42:00:01"
+      pciSlot: 5
+      ipv4: dhcp
+    bootOrder: [http]
+    disk: null
+    smbios:
+      manufacturer: Lab
+      product: Delta
+      serial: DELTA-001
+      uuid: 51230000-1234-4123-8123-000000000001
+
+# 固定本地二进制输入的 SHA-256。替换文件需要同时审查摘要变更。
+sha256:
+  firmware/OVMF_CODE_4M.fd: ad23261d43116abc3747d59a7837fbf578c9586a8993f4eeba064cd07eccb083
+  firmware/OVMF_VARS_4M.fd: 5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e

@@ -1,71 +1,90 @@
-# UEFI HTTP Boot Lab
+# UEFI HTTP Boot Lab · Infrastructure as Code
 
-这是我的 UEFI 网络启动自学笔记。起点是一个很简单的问题：一台没有硬盘的电脑，开机后能做什么？我用 QEMU 模拟硬件，用 OVMF 运行 UEFI 固件，再从串口、网络报文和屏幕输出追踪启动过程。
+这是我的网络启动自学项目。我想弄清楚，从按下电源到执行第一段 EFI 程序，固件、DHCP 和 HTTP 服务各自决定了什么。
 
-**第一次来，建议从 [LAB 00 · 搭建 QEMU 和 OVMF](LAB-00.md) 开始。** 先启动一台没有硬盘和网卡的虚拟机，试试关机后它还能记住什么。熟悉虚拟机的读者可以直接从 [LAB 01 的环境准备](#搭建环境) 开始。
+这个分支把每组实验的虚拟机、网卡、固件启动项、发布文件和模拟磁盘写进一份 `lab.yaml`。用同一套工具预览、构建和检查环境，再从串口和网络请求验证自己的猜想。比如在 LAB 04B 中，两台机器看到相同的磁盘内容，却给出不同的判断。
 
-## 自学路线
+[基础教程](LAB-00.md) · [实验结果](RESULTS.md) · [MIT](LICENSE)
 
-接入网络后，接着观察四个问题。谁提供 IP 地址？固件选择哪个启动文件？下载到的程序能否识别设备信息不匹配？GRUB 能在引导前读取哪些磁盘信息？
+克隆后用浏览器打开根目录的 [HTTP-Boot-Lab.html](HTTP-Boot-Lab.html)，可以浏览图解、操作手册和源码。GitHub 文件页显示 HTML 源码。生成文件和运行记录的链接在本地完成对应步骤后才可用。
 
-LAB 01–03 只运行小型 x86-64 EFI 程序，无需系统镜像或虚拟硬盘。屏幕上的 ONE 和 TWO 标识程序，C1 和 C2 标识虚拟机。C1 显示 TWO 正是第二组实验的一个预期现象。
-
-| 实验 | 改变的条件 | 观察结果 |
+| 实验声明 | 要验证的问题 | 操作手册 |
 |---|---|---|
-| [00](LAB-00.md) | 固件保持不变，只替换变量文件 | 同一份变量文件可跨进程保留 Shell 变量 |
-| 01 | 保留固件 URI，切换 DHCP 与静态 IPv4 | C1 使用 DHCP 成功。关闭 DHCP 后仍发送 Discover，未发出 HTTP 请求 |
-| 02 | 让 DHCP 与固件指定不同文件，只改变启动入口 | 固定 URI 取 one.efi，默认 HTTP 与 PXE 均取 two.efi |
-| 03 | 网卡匹配，模拟序列号不匹配 | gamma.efi 读取 DELTA-001，显示拒绝 |
-| [04](LAB-04.md) | 固定远端目标版本，替换四种模拟磁盘 | GRUB 分别显示 LOCAL、UPDATE、STOP、UNKNOWN |
+| [01](labs/LAB-01/lab.yaml) | 写入固件 URI 后，还需要 DHCP 吗？ | [地址与启动文件](labs/LAB-01/manual.html) |
+| [02](labs/LAB-02/lab.yaml) | 固件 URI、HTTP 和 PXE 分别选哪个文件？ | [启动顺序](labs/LAB-02/manual.html) |
+| [03](labs/LAB-03/lab.yaml) | EFI 能读到模拟的 SMBIOS 序列号吗？ | [序列号比对](labs/LAB-03/manual.html) |
+| [04](labs/LAB-04/lab.yaml) | GRUB 能在启动内核前检查磁盘状态吗？ | [网络时序与磁盘判断](labs/LAB-04/manual.html) |
+| [04B](labs/LAB-04B/lab.yaml) | 两个固定 URI 能否在同一网络独立启动？ | [双机对照](labs/LAB-04B/manual.html) |
 
-LAB 04 有独立的[构建与运行步骤](LAB-04.md)。下方环境和操作适用于 LAB 01–03。
+## 1. 准备环境
 
-[逐轮结果与证据边界](RESULTS.md) · [MIT 许可证](LICENSE)
-
-## 搭建环境
-
-在带图形桌面或 WSLg 的 Ubuntu x86-64 上操作。需要 sudo、可用的 TAP 设备、DISPLAY 和 XDG_RUNTIME_DIR。使用 TCG 软件模拟。固件需支持 HTTP Boot，使用无 Secure Boot 的普通 4M 版本。
+以下命令在 Ubuntu x86-64 中执行。验证环境使用 WSL2、Ubuntu 22.04、QEMU 6.2 和来自 Ubuntu 24.04 的 OVMF 2024.02。查看[工具版本基线](labs/infra/toolchain.lock)。版本差异会在构建时提示。运行虚拟机需要 KVM、TUN/TAP、kvm 组和 sudo 权限。仅学习 TCG 和 UEFI Shell 可以先做 LAB 00。
 
 ```bash
+git clone --branch refactor/iac https://github.com/ma-hua/uefi-http-boot-lab.git
+cd uefi-http-boot-lab
 sudo apt update
-sudo apt install qemu-system-x86 qemu-system-gui ovmf dnsmasq-base iproute2 python3 gcc-mingw-w64-x86-64-posix tcpdump
-bash scripts/build-efi.sh
-bash scripts/setup.sh
-sudo ip -n hboot -br addr
+sudo apt install python3 python3-yaml python3-virt-firmware qemu-system-x86 dnsmasq-base iproute2 tcpdump util-linux gcc-mingw-w64-x86-64-posix binutils-mingw-w64-x86-64 grub-common grub-efi-amd64-bin e2fsprogs mtools parted
+ls -l /dev/kvm /dev/net/tun
+getent group kvm
 ```
 
-在仓库根目录运行。setup 创建独立网络命名空间 hboot，若同名空间已存在会停止。br0 应显示 192.0.2.1/24，连接 tap1 和 tap2，无物理上联。不要将实验 DHCP 接到实际局域网。两个客户端分别使用 c1.fd、c2.fd 保存固件设置，第三组另用独立变量文件。
+用普通用户运行构建。把目标实验 lab.yaml 中的 hostUser 从 labuser 改成 `id -un` 显示的本地普通用户名。仅在本地修改，提交前恢复占位值。不要使用 root 作为 hostUser。
 
-## 启动和记录
+### 导入固件
 
-每条命令各占一个终端。HTTP 服务保持运行，切换实验时先用 Ctrl+C 停掉旧 DHCP 服务。抓包可选，每轮换一个文件名。
+固件不随仓库分发。准备 Ubuntu 24.04 的 ovmf 软件包版本 `2024.02-2ubuntu0.10` 中的 OVMF_CODE_4M.fd 和 OVMF_VARS_4M.fd。在安装了该版本的系统中，两者位于 /usr/share/OVMF/。也可以在 Ubuntu 22.04 解包已有的对应 .deb，不必替换系统固件。
 
 ```bash
-bash scripts/http.sh
-bash scripts/dhcp.sh 1
-sudo ip netns exec hboot tcpdump -ni br0 -s0 -w evidence/run01.pcap
-bash scripts/vm.sh 1
+dpkg-deb -x /path/to/ovmf.deb /tmp/uefi-lab-ovmf
+bash labs/import-firmware.sh /tmp/uefi-lab-ovmf/usr/share/OVMF
 ```
 
-虚拟机以暂停状态启动。在 QEMU 控制台输入 `cont`，随即在图形窗口连按 Esc。用 Boot Manager 手动选择入口。每轮拍下屏幕标识，在控制台输入 `quit` 退出，再启动下一轮。日志在 evidence/ 下。对照时间、MAC、DHCP 返回的文件、HTTP GET 或 TFTP RRQ 与最终屏幕，避免把下载成功当成程序已执行。
+若系统已经装有匹配的固件，直接执行 `bash labs/import-firmware.sh`。脚本按每份 YAML 中的 SHA-256 核对源文件和本地副本，不覆盖已有文件。出现摘要不符时检查版本及旧副本。Ubuntu 22.04 默认固件与本实验固定的版本不同。
 
-### 01 · 固件 URI 与地址分配
+## 2. 先读计划，再构建
 
-1. 在 Device Manager → Network Device List 选择尾号 01 的网卡。在 IPv4 Network Configuration 勾选 Configured 和 Enable DHCP，保存退出。
-2. 同一网卡进入 HTTP Boot Configuration，描述填 LAB-ONE，选择 IP4，URI 填 `http://192.0.2.1/one.efi`，保存。重启后选 LAB-ONE。检查 DHCP 仅分配地址，随后是否出现 GET 和 CLIENT ONE。
-3. 用 `bash scripts/vm.sh 2` 重复操作，网卡尾号 02，描述 LAB-TWO，路径改为 /two.efi。
-4. 停掉 DHCP，保留 HTTP。C1 保留 LAB-ONE，取消 Enable DHCP，设 192.0.2.11、掩码 255.255.255.0，保存并重启。复查设置后选 LAB-ONE，观察 Discover 和 GET。完成后恢复 C1 的 DHCP 设置。
+在仓库根目录运行。以 LAB 04B 为例，先比较两台机器的 httpBootUrl、bootOrder 和 disk。
 
-### 02 · 启动入口与文件选择
+```bash
+bash labs/LAB-04B/lab.sh plan --commands
+bash labs/LAB-04B/lab.sh build
+bash labs/LAB-04B/lab.sh check
+```
 
-运行 `bash scripts/dhcp.sh 2`。保持 C1 的 LAB-ONE 不变，服务器向 C1 指定 two.efi。用 `bash scripts/vm.sh 1` 分三轮分别选 LAB-ONE、UEFI HTTPv4、UEFI PXEv4。比较 HTTP 路径和 TFTP 文件名。不要用抓包文件名推断协议。
+plan 只预览；build 生成 DHCP 配置、EFI、固件变量和所需的模拟盘；check 检查清单和启动变量。查看本地 build/manifest.yaml 了解输入、输出摘要和工具版本。修改 YAML、源码或共享工具后重新构建。磁盘 UUID 等可能变化。
 
-### 03 · SMBIOS 序列号
+## 3. 在三个终端运行双机实验
 
-运行 `bash scripts/dhcp.sh 3` 和 `bash scripts/vm-lab03.sh`，选择默认 UEFI HTTPv4。核对服务器按尾号 01 下发 gamma.efi，再比较屏幕上的 Authorized serial 和 Detected serial。程序入口在 [gamma.c](src/LAB-03/gamma.c)。
+每个终端都从仓库根目录开始。先在 S 启动隔离网络，看到 READY 后保留窗口。
 
-可选对照组可将 config/LAB-03/device.txt 的 serial 改为 GAMMA-001，再启动一次，预期显示 ALLOW。此对照未计入实测结果。两条分支都会停留在屏幕上。
+```bash
+sudo bash labs/LAB-04B/lab.sh server
+```
 
-## 结束实验
+在另外两个终端分别运行一条命令。
 
-退出所有虚拟机，停止服务和抓包。仅对本次创建的网络执行 `sudo ip netns del hboot`。固件设置与记录保留在本地。下次运行 setup 会保留已有变量文件。
+```bash
+sudo bash labs/LAB-04B/lab.sh C1
+sudo bash labs/LAB-04B/lab.sh C2
+```
+
+对照串口的 DECISION 与 Reason。查看 labs/LAB-04B/evidence/ 下同一会话的 http.log、dhcp.log、boot.pcap 和各客户端的 launch.yaml、console.log。每台客户端按 Ctrl+A，松开后按 x 退出，最后在 S 按 Ctrl+C。每次启动使用独立磁盘快照，GRUB 仅打印判断。
+
+## 4. 检查全部实验
+
+```bash
+set -e
+for lab in labs/LAB-*/lab.sh; do
+  bash "$lab" plan
+  bash "$lab" build
+  bash "$lab" check
+done
+python3 -B labs/test_infra.py
+```
+
+测试会读取构建产物，不启动客户机。运行记录、抓包、固件、可选安装介质和磁盘均留在本地。LAB 04 只保留 GRUB 判断实验，未打包安装器。
+
+## 5. 读源码
+
+从 [model.py](labs/infra/model.py) 看声明校验和 DHCP 生成，接着读 [firmware.py](labs/infra/firmware.py) 中的启动项编码、[build.py](labs/infra/build.py) 中的镜像制作，最后到 [lab.py](labs/infra/lab.py) 看网络命名空间、QEMU 命令和会话记录。

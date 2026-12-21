@@ -1,0 +1,90 @@
+# LAB-04B · 同一块样本盘，两个固定 URL，两套本地决策
+lab: LAB-04B
+hostUser: labuser
+platform:
+  machine: q35
+  accelerator: kvm
+  cpu: host
+  video: VGA
+  display: none
+  serial: mon:stdio
+  firmware:
+    code: firmware/OVMF_CODE_4M.fd
+    template: firmware/OVMF_VARS_4M.fd
+    setup: paused-monitor
+
+# S 在单独的 Linux 网络命名空间运行。所有 TAP 都接入这一座网桥。
+network:
+  bridge: br0
+  address: 192.0.2.1/24
+  httpPort: 80
+  dhcp:
+    enabled: true
+    pool: [192.0.2.101, 192.0.2.150]
+    lease: 10m
+    bootFiles: {}  # 不按 MAC 分组，不发启动文件
+
+# 键是发布路径。efi 编译 C 源码，grub 将策略嵌入 EFI，file 发布静态资源。
+publish:
+  gamma/boot.efi: {grub: config/gamma.cfg}
+  delta/boot.efi: {grub: config/delta.cfg}
+
+# uri 从固件读取 URL，http 和 pxe 从 DHCP 取得 HTTP 或 TFTP 目标。
+machines:
+  C1:
+    vcpus: 1
+    memoryMiB: 1024
+    nic:
+      model: virtio-net-pci
+      tap: tap1
+      mac: "52:54:00:42:00:01"
+      pciSlot: 5
+      ipv4: dhcp
+    bootOrder: [uri]
+    httpBootUrl: http://192.0.2.1/gamma/boot.efi
+    disk: recovery
+  C2:
+    vcpus: 1
+    memoryMiB: 1024
+    nic:
+      model: virtio-net-pci
+      tap: tap2
+      mac: "52:54:00:42:00:02"
+      pciSlot: 5
+      ipv4: dhcp
+    bootOrder: [uri]
+    httpBootUrl: http://192.0.2.1/delta/boot.efi
+    disk: recovery
+
+# 分区边界以 MiB 表示，左闭右开。空盘只分配容量。每台机器写入自己的临时快照。
+storage:
+  format: raw
+  interface: virtio
+  snapshot: true
+  sizeMiB: 96
+  partitionTable: gpt
+  esp:
+    startMiB: 1
+    endMiB: 33
+    filesystem: fat16
+    label: LABESP
+    loader: /EFI/BOOT/BOOTX64.EFI
+    source: src/one.c
+  system:
+    startMiB: 33
+    endMiB: 95
+    filesystem: ext4
+    label: LABSYS
+    stateFile: /etc/boot-lab/installation.env
+  disks:
+    empty: {blank: true}
+    current: {role: gamma, version: "2.0.0", status: complete}
+    outdated: {role: gamma, version: "1.0.0", status: complete}
+    broken: {role: gamma, version: "2.0.0", status: installing}
+    recovery: {copyOf: outdated, marker: recovery.flag}
+    factory-reset: {copyOf: outdated, marker: factory-reset.flag}
+
+# 固定本地二进制输入的 SHA-256。替换文件需要同时审查摘要变更。
+sha256:
+  firmware/OVMF_CODE_4M.fd: ad23261d43116abc3747d59a7837fbf578c9586a8993f4eeba064cd07eccb083
+  firmware/OVMF_VARS_4M.fd: 5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e

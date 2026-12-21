@@ -55,7 +55,7 @@ ls -lh /usr/share/OVMF/OVMF_{CODE,VARS}_4M.fd
 
 ```bash
 cd ~
-git clone https://github.com/ma-hua/uefi-http-boot-lab.git
+git clone --branch refactor/iac https://github.com/ma-hua/uefi-http-boot-lab.git
 cd uefi-http-boot-lab
 ```
 
@@ -103,7 +103,7 @@ boot_lab_vm a
 | 2 | `boot_lab_vm a` | `set Lab00` | 显示 `Lab00 = hello` |
 | 3 | `boot_lab_vm b` | `set Lab00` | 提示变量未定义 |
 
-三次都没有硬盘，进程和内存也都重新创建。第二轮还能读到值，第三轮只换变量文件就读不到了。这解释了为什么 [setup.sh](scripts/setup.sh) 为不同虚拟机分别保留变量文件，以及为什么重启后固件中的启动项还能存在。
+三次都没有硬盘，进程和内存也都重新创建。第二轮还能读到值，第三轮只换变量文件就读不到了。后续实验中，[启动工具](labs/infra/lab.py) 默认给每次运行单独复制变量文件。只有同一服务器会话中的 --setup 和 --resume 配对使用时才沿用手动设置。
 
 ## 7. 比较 TCG 与 KVM
 
@@ -119,33 +119,22 @@ printf 'info kvm\nquit\n' | qemu-system-x86_64 \
   -machine q35,accel=kvm -cpu host -nodefaults -display none -S -monitor stdio
 ```
 
-看到 `kvm support: enabled` 后，可以把第 5 节的 `-machine q35,accel=tcg` 换成 `-machine q35,accel=kvm -cpu host` 再试。比较时保持同一份变量文件。若设备缺失或权限不足，LAB 00–03 可继续使用 TCG。LAB 04 的现有启动脚本需要 KVM。
+看到 `kvm support: enabled` 后，可以把第 5 节的 `-machine q35,accel=tcg` 换成 `-machine q35,accel=kvm -cpu host` 再试。比较时保持同一份变量文件。若设备缺失或权限不足，本节可继续使用 TCG。后续 YAML 实验的虚拟机都需要 KVM。
 
 ## 8. 为下一节接入网络
 
-下面是 LAB 01–03 的接线图。服务和虚拟机都运行在独立的 Linux 网络命名空间 hboot 中。
+在 [LAB 01](labs/LAB-01/lab.yaml) 中，服务器和两台虚拟机共享一个临时网络命名空间。br0 像一台交换机，tap1、tap2 分别连接 C1 和 C2。虚拟机看到的是虚拟网卡，Linux 看到的是 TAP。实验网络没有物理上联。
 
-```text
-       dnsmasq (DHCP)     Python (HTTP)
-                   \       /
-               br0  192.0.2.1/24
-                /           \
-              tap1          tap2
-               |              |
-           C1 虚拟网卡     C2 虚拟网卡
-```
-
-br0 像一台虚拟交换机。TAP 是 Linux 侧的接口，QEMU 把虚拟机网卡收发的以太网帧交给它。固件能看到虚拟网卡，Ubuntu 能看到 TAP。这里没有物理上联。
-
-准备继续实验时，在仓库根目录按[首页的搭建步骤](README.md#搭建环境)安装依赖、构建 EFI 并运行一次 setup.sh。然后在 Ubuntu 检查接线。
+按[首页](README.md)准备环境并启动 LAB-01 的 server。看到 READY 后，在仓库根目录的另一个终端查看接线。
 
 ```bash
 ls -l /dev/net/tun
-sudo ip -n hboot -br addr
-sudo ip netns exec hboot bridge link
+pid=$(python3 -c 'import json; print(json.load(open("labs/LAB-01/evidence/latest.json"))["pid"])')
+sudo nsenter -t "$pid" -n ip -br addr
+sudo nsenter -t "$pid" -n bridge link
 ```
 
-应看到 br0 使用 192.0.2.1/24，tap1 和 tap2 均显示 `master br0`。虚拟机未启动时，TAP 可能显示 NO-CARRIER。此时先确认桥接关系，启动客户端后再看链路。继续[启动和记录](README.md#启动和记录)，无需重复创建网络。
+br0 应有 192.0.2.1/24，两个 TAP 应显示 master br0。客户机尚未连接时可能显示 NO-CARRIER。最后退出客户端，按 Ctrl+C 停止服务器。
 
 ## 9. 遇到问题时从哪一层查起
 
@@ -155,7 +144,6 @@ sudo ip netns exec hboot bridge link
 | 没有弹出窗口 | 第 5 节默认只使用串口，先看当前终端。图形模式检查 DISPLAY 和 WSLg |
 | 第二轮变量消失 | 检查是否重新执行了 mktemp，或重新复制了模板 |
 | KVM 初始化失败 | 核对设备权限和宿主机虚拟化支持，先用 TCG 验证固件 |
-| hboot 已存在 | 用 `sudo ip netns pids hboot` 检查占用，确认归属后按首页步骤收尾 |
 | HTTP 启动只看到 HEAD 请求 | 先核对固件版本和 HTTP 日志，参考 [LAB 04 复测](RESULTS.md#lab04) |
 
-结束本节时退出 QEMU 即可。若已搭建后续网络，按[首页清理步骤](README.md#结束实验)处理。临时目录中的两个变量文件可以保留，供下次对照使用。
+结束本节时退出 QEMU 即可。临时目录中的两个变量文件可以保留，供下次对照使用。

@@ -1,1 +1,0 @@
-type=1,manufacturer=Lab,product=Delta,serial=DELTA-001,uuid=51230000-1234-4123-8123-000000000001
