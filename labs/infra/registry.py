@@ -9,7 +9,7 @@ from socketserver import StreamRequestHandler, UnixStreamServer
 import sys
 from threading import Lock, Thread
 
-from model import require
+from schema import require
 
 
 class Registry:

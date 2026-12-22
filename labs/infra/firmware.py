@@ -6,7 +6,9 @@ import subprocess
 from tempfile import TemporaryDirectory
 from uuid import UUID
 
-from model import require
+from declarations import Machine
+from resolve import boot_ids, boot_order as ordered_modes
+from schema import bind, require
 
 GLOBAL = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
 
@@ -21,28 +23,30 @@ def load_option(label, path):
 
 
 def network_option(lab, machine, mode):
-    nic = machine["nic"]
+    nic = machine.nic
     # q35 PCI 根 → PCI 设备 → 以太网 → IPv4 DHCP。
     path = node(2, 1, struct.pack("<II", 0x0A0341D0, 0))
-    path += node(1, 1, bytes([0, nic["pciSlot"]]))
-    mac = bytes.fromhex(nic["mac"].replace(":", ""))
+    path += node(1, 1, bytes([0, nic.pciSlot]))
+    mac = bytes.fromhex(nic.mac.replace(":", ""))
     path += node(3, 11, mac.ljust(32, b"\0") + b"\x01")
     path += node(3, 12, bytes(23))
     # 固定 URL 写入 URI 节点。DHCP HTTP 用空 URI 节点，PXE 无 URI 节点。
     if mode != "pxe":
-        uri = machine["httpBootUrl"].encode("ascii") + b"\0" if mode == "uri" else b""
+        uri = machine.httpBootUrl.encode("ascii") + b"\0" if mode == "uri" else b""
         path += node(3, 24, uri)
     return load_option(lab + " " + mode.upper(), path)
 
 
 def boot_order(machine, first):
-    modes = machine["bootOrder"]
-    require(first in modes, f"未声明首选启动项 {first}")
-    return [first] + [mode for mode in modes if mode != first]
+    if isinstance(machine, dict):
+        machine = bind(Machine, machine)
+    return ordered_modes(machine, first)
 
 
 def records(lab, machine, first):
-    ids = {mode: 0x100 + i for i, mode in enumerate(machine["bootOrder"])}
+    if isinstance(machine, dict):
+        machine = bind(Machine, machine)
+    ids = boot_ids(machine)
     data = {f"Boot{idx:04X}": network_option(lab, machine, mode) for mode, idx in ids.items()}
     data["BootOrder"] = b"".join(struct.pack("<H", ids[m]) for m in boot_order(machine, first))
     return data
