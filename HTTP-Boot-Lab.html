@@ -10,6 +10,9 @@
 <p>上表是初始配置。预览当前声明用下面的 Ubuntu 终端 命令。加上 <code>--commands</code> 可查看实际的 QEMU 参数模板和 DHCP 配置。预览不会启动服务或虚拟机。</p>
 <pre>bash labs/LAB-04B/lab.sh plan</pre>
 <p>重建与开机步骤见 <a href="labs/LAB-04B/manual.html">双机实验手册</a>。两条静态路径已下载核对，双机启动已验证。</p></main>
+<h2>LAB-05 · 三种入口与首次注册</h2>
+<main><a href="labs/LAB-05/manual.html">三机实验手册</a>　<a href="labs/LAB-05/lab.yaml">lab.yaml</a>
+<p>对照固件 URL、SeaBIOS 内置 iPXE 与 UEFI PXE 经 TFTP 加载 iPXE。根据 SMBIOS 注册，按 MAC 在线切换脚本。</p></main>
 <h2>从声明到运行记录</h2><main>
 <div class="step"><b>每组独立维护</b>　lab.yaml 声明平台、网络、机器、启动方式、静态资源和磁盘。lab.sh 是本组的命令入口。src、config、firmware 和 optional 根据实验需要提供输入。</div>
 <div class="down">↓</div>

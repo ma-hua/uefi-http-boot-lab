@@ -38,7 +38,8 @@ def publish(cfg, www, temp):
         else:
             rendered = temp / Path(path).name
             rendered.write_text(Path(path).read_text().replace("@SERVER@", endpoint(cfg)))
-            run("grub-script-check", rendered)
+            if not name.endswith(".ipxe"):
+                run("grub-script-check", rendered)
             if kind == "file":
                 shutil.copyfile(rendered, dest)
                 continue
@@ -134,6 +135,8 @@ def toolchain(cfg):
 
 def boot_images(cfg, folder):
     for name, machine in cfg["machines"].items():
+        if "bios" in machine:
+            continue
         for first in machine["bootOrder"]:
             path = folder / "vars" / f"{name}-{first}.fd"
             yield path, firmware.records(cfg["lab"], machine, first)

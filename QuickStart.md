@@ -2,6 +2,8 @@
 
 This guide sets up the project on Windows using WSL2 and Ubuntu 22.04, then builds and runs LAB-04B. The same build and test workflow applies to the other labs.
 
+**LAB-05 and full-suite builds:** After importing OVMF, run `sudo apt install seabios ipxe-qemu ipxe qemu-system-gui` and `bash labs/LAB-05/prepare.sh`. Follow the [three-client manual](labs/LAB-05/manual.html). Use WSLg or a graphical Linux session to see iPXE markers; serial logs alone may not show them.
+
 The full labs require an x86-64 Ubuntu environment with working KVM and TUN/TAP devices. WSL2 does not guarantee KVM access on every Windows machine. If KVM is unavailable, use a Linux host with hardware virtualization enabled; the full YAML labs cannot run without it.
 
 ## 1. Install WSL2 and Ubuntu

@@ -15,6 +15,7 @@
 | [03](labs/LAB-03/lab.yaml) | EFI 能读到模拟的 SMBIOS 序列号吗？ | [序列号比对](labs/LAB-03/manual.html) |
 | [04](labs/LAB-04/lab.yaml) | GRUB 能在启动内核前检查磁盘状态吗？ | [网络时序与磁盘判断](labs/LAB-04/manual.html) |
 | [04B](labs/LAB-04B/lab.yaml) | 两个固定 URI 能否在同一网络独立启动？ | [双机对照](labs/LAB-04B/manual.html) |
+| [05](labs/LAB-05/lab.yaml) | 固件 URL、BIOS iPXE 和 UEFI PXE 如何共存？ | [按 SMBIOS 注册与在线切换脚本](labs/LAB-05/manual.html) |
 
 ## 1. 准备环境
 
@@ -43,6 +44,15 @@ bash labs/import-firmware.sh /tmp/uefi-lab-ovmf/usr/share/OVMF
 若系统已经装有匹配的固件，直接执行 `bash labs/import-firmware.sh`。脚本按每份 YAML 中的 SHA-256 核对源文件和本地副本，不覆盖已有文件。出现摘要不符时检查版本及旧副本。Ubuntu 22.04 默认固件与本实验固定的版本不同。
 
 ## 2. 先读计划，再构建
+
+**LAB 05 或全量构建**还需要 Ubuntu 22.04 的 SeaBIOS、iPXE ROM 和 snponly.efi。完成上方 OVMF 导入后执行：
+
+```bash
+sudo apt install seabios ipxe-qemu ipxe qemu-system-gui
+bash labs/LAB-05/prepare.sh
+```
+
+按[三机实验手册](labs/LAB-05/manual.html)验证。C1 直连固定 URL；C2、C3 在同一会话首次注册。后续按 MAC 分派脚本，不重启 DHCP。注册表不会跨会话保留。
 
 在仓库根目录运行。以 LAB 04B 为例，先比较两台机器的 httpBootUrl、bootOrder 和 disk。
 

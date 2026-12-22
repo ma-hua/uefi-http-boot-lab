@@ -1,0 +1,65 @@
+lab: LAB-05
+hostUser: mahua
+platform:
+  machine: q35
+  accelerator: kvm
+  cpu: host
+  video: VGA
+  display: gtk
+  serial: mon:stdio
+  firmware:
+    code: firmware/OVMF_CODE_4M.fd
+    template: firmware/OVMF_VARS_4M.fd
+    setup: paused-serial
+
+network:
+  bridge: br0
+  address: 192.0.2.1/24
+  httpPort: 80
+  dhcp:
+    enabled: true
+    pool: [192.0.2.101, 192.0.2.150]
+    lease: 10m
+    bootFiles:
+      C2: {ipxe: entry.ipxe}
+      C3: {pxe: snponly.efi, ipxe: entry.ipxe}
+
+publish:
+  one.efi: {efi: src/one.c}
+  snponly.efi: {file: optional/snponly.efi}
+  entry.ipxe: {file: config/entry.ipxe}
+  default.ipxe: {file: config/default.ipxe}
+  gamma.ipxe: {file: config/gamma.ipxe}
+  delta.ipxe: {file: config/delta.ipxe}
+  maintenance.ipxe: {file: config/maintenance.ipxe}
+
+machines:
+  C1:
+    vcpus: 1
+    memoryMiB: 512
+    nic: {model: virtio-net-pci, tap: tap1, mac: "52:54:00:42:00:01", pciSlot: 5, ipv4: dhcp}
+    bootOrder: [uri]
+    httpBootUrl: http://192.0.2.1/one.efi
+    disk: null
+  C2:
+    vcpus: 1
+    memoryMiB: 512
+    bios: {image: firmware/bios-256k.bin, rom: firmware/pxe-virtio.rom}
+    nic: {model: virtio-net-pci, tap: tap2, mac: "52:54:00:42:00:02", pciSlot: 5, ipv4: dhcp}
+    bootOrder: [ipxe]
+    smbios: {manufacturer: Lab, product: Gamma, serial: GAMMA-002, uuid: 51230000-1234-4123-8123-000000000002}
+    disk: null
+  C3:
+    vcpus: 1
+    memoryMiB: 512
+    nic: {model: virtio-net-pci, tap: tap3, mac: "52:54:00:42:00:03", pciSlot: 5, ipv4: dhcp}
+    bootOrder: [pxe]
+    smbios: {manufacturer: Lab, product: Delta, serial: DELTA-003, uuid: 51230000-1234-4123-8123-000000000003}
+    disk: null
+
+sha256:
+  firmware/OVMF_CODE_4M.fd: ad23261d43116abc3747d59a7837fbf578c9586a8993f4eeba064cd07eccb083
+  firmware/OVMF_VARS_4M.fd: 5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e
+  firmware/bios-256k.bin: 8f27163afee12e1334fa44b108a4bcce81ec06fb3261fbaa8e2543933933f110
+  firmware/pxe-virtio.rom: 866670fef47ba75834ad5dfb833f862d2585373db242a96773e68e023e5ccba3
+  optional/snponly.efi: e5a627adfb544c1581cd8ff257d8f952fb860abeedd6a8f21257b967896c9ddb

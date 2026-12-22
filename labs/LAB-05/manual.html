@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LAB 05 · 三种网络启动入口与首次注册</title>
+<style>
+body{max-width:960px;margin:auto;padding:24px;background:#f5f8f7;color:#183936;font:16px/1.7 system-ui,sans-serif}
+header,pre{background:#103e3b;color:white;padding:18px;border-radius:10px}
+h1{line-height:1.3}h2{margin-top:36px}a,summary{color:#006d61;font-weight:bold}
+nav,aside,details{background:#e3f3ef;padding:14px;margin:16px 0;border-radius:8px}
+table,textarea{width:100%;background:white;border-collapse:collapse;box-sizing:border-box}
+td,th{border:1px solid #ceddd8;padding:10px;text-align:left;overflow-wrap:anywhere}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}button,summary{cursor:pointer}
+button{padding:7px 12px;border:1px solid #b6cec7;background:white;color:#006d61;border-radius:5px}
+pre button{float:right;margin:0 0 6px 10px}textarea{padding:12px;min-height:200px}
+@media print{button{display:none}}
+</style>
+<body>
+<header><small>LAB 05　 /　 三机对照　 /　 开机结果待实测</small>
+<h1>三种启动入口，怎样给新设备分配角色？</h1>
+保持 DHCP 运行，只改变下一次启动时 HTTP 返回的脚本。</header>
+<nav><a href="../../HTTP-Boot-Lab.html">实验首页</a>　<a href="lab.yaml">资源声明</a>　<a href="#start">启动</a>　<a href="#switch">在线切换</a>　<a href="#check">记录</a></nav>
+<h2>01　先画出数据路径</h2>
+<p>S 在独立网络命名空间内提供 br0（192.0.2.1/24）、dnsmasq DHCP/TFTP、HTTP 与会话注册表。三台无盘虚拟机都用 DHCP 获取地址。MAC 前缀为 52:54:00:42:00。</p>
+<table><tr><th>客户机</th><th>谁决定第一个文件？</th><th>预期执行标记</th></tr>
+<tr><td>C1 · :01</td><td>OVMF 固件 URL → HTTP one.efi；不下发启动文件，不注册</td><td>CLIENT ONE / EFI RUNNING</td></tr>
+<tr><td>C2 · :02</td><td>SeaBIOS → virtio 网卡 iPXE ROM → DHCP → HTTP entry.ipxe；不走 TFTP</td><td>LAB-05 GAMMA OK</td></tr>
+<tr><td>C3 · :03</td><td>OVMF PXEv4 → DHCP → TFTP snponly.efi → iPXE DHCP → HTTP entry.ipxe</td><td>LAB-05 DELTA OK</td></tr></table>
+<aside>C3 只配置 PXE 入口，模拟没有 HTTP Boot 的 UEFI 机器，并非从 OVMF 中移除了 HTTP 模块。C3 后续的 HTTP 由 iPXE 发起。这里的最终镜像是标记脚本，不安装系统。</aside>
+<h2>02　准备资源</h2>
+<p>从仓库根目录操作。按 <a href="../../QuickStart.md">Quick Start</a> 准备 Ubuntu 22.04 x86-64、KVM、TUN/TAP、kvm 组、WSLg 或图形桌面，导入指定版本 OVMF。把 <a href="lab.yaml">hostUser</a> 改为本机普通用户名。仅运行服务和客户机、切换配置时用 sudo。</p>
+<pre>sudo apt install seabios ipxe-qemu ipxe qemu-system-gui
+bash labs/LAB-05/prepare.sh
+bash labs/LAB-05/lab.sh plan --commands
+bash labs/LAB-05/lab.sh build
+bash labs/LAB-05/lab.sh check</pre>
+<p><a href="prepare.sh">导入脚本</a>按 SHA-256 检查 SeaBIOS 1.15.0-1、Ubuntu iPXE / ipxe-qemu 1.21.1+git-20220113.fbbdc3926-0ubuntu1。也可向脚本传入从 ipxe 软件包解出的 snponly.efi 路径。若摘要不符，核对包版本与已有副本，不要跳过校验。检查 plan：只有 C1、C3 有 pflash；只有 C2 有网卡 ROM。</p>
+<h2 id="start">03　四个终端，首次启动</h2>
+<b>S · 单独保留这个窗口，等 READY 后记下会话路径</b>
+<pre>sudo bash labs/LAB-05/lab.sh server</pre>
+<b>C1 · 固件控制组</b><pre>sudo bash labs/LAB-05/lab.sh C1</pre>
+<b>C2 · BIOS 自带 iPXE</b><pre>sudo bash labs/LAB-05/lab.sh C2</pre>
+<b>C3 · 原生 UEFI PXE</b><pre>sudo bash labs/LAB-05/lab.sh C3</pre>
+<p>首次建议逐台观察。看 QEMU 图形窗口，记录完整标记；iPXE 不一定写串口。退出单台客户机：在对应终端按 Ctrl+A，松开后按 x。不要同时重复启动同一客户端。先保留 S。</p>
+<details><summary>预期时序 · 先观察，再展开</summary>
+<pre>C2/C3  → GET /entry.ipxe
+       → GET /lookup/MAC/产品/序列号 → default.ipxe
+       → GET /default.ipxe → 读取 SMBIOS 产品名并选择角色
+       → GET /register/MAC/产品/序列号/角色
+       → GET /gamma.ipxe 或 /delta.ipxe → 屏幕显示 OK</pre>
+<p>示例：C2 的产品是 Gamma，序列号 GAMMA-002；C3 是 Delta、DELTA-003。注册后立即执行，无须重启。这里“新设备”指 MAC 已列入实验声明、但尚未在本会话注册的设备。未声明 MAC 不分配启动文件。未知产品、身份冲突或角色冲突不得进入角色脚本。HTTP 403 或 STOP 是拒绝证据。MAC 和 SMBIOS 不是身份认证，只用于隔离实验。</p></details>
+<h2 id="switch">04　重新启动、在线改派、清空会话</h2>
+<ol><li>退出 C2、C3，保持 S 运行，用上面的命令重新启动两台。仍应执行各自角色，但这一次 lookup 后不再请求 default.ipxe 或 register。C3 每次仍需 TFTP 加载 iPXE。</li>
+<li>退出两台，在空闲终端执行下列命令。记录切换前后的 dhcpPid 和 session，确认进程仍在。</li></ol>
+<pre>cat labs/LAB-05/evidence/latest.json
+sudo bash labs/LAB-05/lab.sh maintenance --mac 52:54:00:42:00:02
+cat labs/LAB-05/evidence/latest.json
+ps -p "$(python3 -c 'import json; print(json.load(open("labs/LAB-05/evidence/latest.json"))["dhcpPid"])')" -o pid,etime,comm</pre>
+<p>再次启动 C2、C3。要求同一个 dnsmasq 仍有新的 DHCPACK；C2 显示 LAB-05 MAINTENANCE OK，C3 仍显示 DELTA OK。无需重建、重启服务或改变已运行客户机。这验证分派变化不需重启 DHCP，不验证双机容灾或每个请求都无丢包。</p>
+<p>退出所有客户机，再在 S 按 Ctrl+C。重新启动 S，确认会话路径改变。先重试 maintenance 命令，应报告 MAC 尚未注册。再开 C2，应重新注册为 Gamma，不应继续维护模式。结束时同样先关闭客户机再停止 S。</p>
+<h2 id="check">05　证据与判读</h2>
+<p>到 <a href="evidence/">evidence</a> 中查看对应会话的 dhcp.log、http.log、boot.pcap、registry/boot.db 和各次启动的 launch.yaml、console.log。用 MAC 和租约 IP 串联请求。HTTP 200 只能证明下载，不能代替屏幕标记。</p>
+<details><summary>排错与反例</summary>
+<ul><li>C3 重复下载 snponly.efi：检查 DHCP option 77 是否为 iPXE，原生 PXE 规则必须排除 iPXE。C2 不应有该下载。</li>
+<li>HTTP 403：检查请求中的 MAC、product 和 serial 是否与声明一致。可停止 S，临时把 C2 的 product 改为 Unknown，重新 build、check、启动 S 和 C2；应拒绝且不写入登记。还原后再构建。</li>
+<li>只有图形窗口空白或 GTK 报错：确认 WSLg、DISPLAY、图形包；不要把无串口输出当成没有启动。</li></ul></details>
+<textarea id="notes" aria-label="实验记录">会话 / DHCP PID：
+C1 地址 / URI / 屏幕：
+C2 地址 / ROM / 注册 / 屏幕：
+C3 地址 / TFTP / iPXE DHCP / 注册 / 屏幕：
+重复启动（无注册）：
+在线改派 / DHCPACK / 对照组：
+新会话 / 拒绝与恢复：</textarea>
+<button id="save">保存记录为 TXT</button>　关闭前请保存。
+<h2>06　材料与源码</h2>
+<p><a href="lab.sh">入口</a> · <a href="src/one.c">控制组 EFI</a> · <a href="config/entry.ipxe">查询</a> · <a href="config/default.ipxe">注册</a> · <a href="config/gamma.ipxe">Gamma</a> · <a href="config/delta.ipxe">Delta</a> · <a href="config/maintenance.ipxe">维护</a></p>
+<p><a href="../infra/model.py">DHCP 规则</a> · <a href="../infra/registry.py">注册表</a> · <a href="../infra/lab.py">运行器</a> · <a href="build/dhcp.conf">生成配置</a> · <a href="build/manifest.yaml">构建清单</a></p>
+<script>
+document.querySelectorAll("pre").forEach(block=>{
+  const text=block.textContent;
+  if(!/^(sudo|cat)/.test(text))return;
+  const button=document.createElement("button");
+  button.textContent="复制";
+  button.onclick=async()=>{
+    try{await navigator.clipboard.writeText(text);button.textContent="已复制"}
+    catch{button.textContent="请手动复制"}
+  };
+  block.prepend(button);
+});
+document.getElementById("save").onclick=()=>{
+  const link=document.createElement("a");
+  link.href=URL.createObjectURL(new Blob([document.getElementById("notes").value],{type:"text/plain;charset=utf-8"}));
+  link.download="LAB-05.txt";
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),2000);
+};
+</script>
+</body></html>

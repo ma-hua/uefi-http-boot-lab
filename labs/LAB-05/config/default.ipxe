@@ -1,0 +1,15 @@
+#!ipxe
+echo REGISTER ${identity}
+iseq ${product} Gamma && goto gamma ||
+iseq ${product} Delta && goto delta ||
+goto failed
+:gamma
+set role gamma
+goto register
+:delta
+set role delta
+:register
+chain ${base}/register/${identity}/${role} && exit || goto failed
+:failed
+echo STOP - unsupported product or registration failed
+sleep 3600

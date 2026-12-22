@@ -16,6 +16,7 @@ import yaml
 
 import build
 import firmware
+import registry
 from model import dhcp_config, endpoint, load, require, target
 
 EVIDENCE = Path("evidence")
@@ -40,11 +41,16 @@ def qemu(cfg, name, disk, var, setup=False, headless=False):
         args += ["-serial", p["serial"]]
         if setup and fw["setup"] == "paused-serial":
             args += ["-S"]
+    rom = ""
+    if "bios" in m:
+        args += ["-bios", m["bios"]["image"], "-boot", "order=n"]
+        rom = str(Path(m["bios"]["rom"]).resolve())
+    else:
+        args += ["-drive", f"if=pflash,unit=0,format=raw,readonly=on,file={fw['code']}",
+                 "-drive", f"if=pflash,unit=1,format=raw,file={var}"]
     args += [
-        "-drive", f"if=pflash,unit=0,format=raw,readonly=on,file={fw['code']}",
-        "-drive", f"if=pflash,unit=1,format=raw,file={var}",
         "-netdev", f"tap,id=lab,ifname={nic['tap']},script=no,downscript=no",
-        "-device", f"{nic['model']},netdev=lab,mac={nic['mac']},romfile=,addr={nic['pciSlot']:#x}",
+        "-device", f"{nic['model']},netdev=lab,mac={nic['mac']},romfile={rom},addr={nic['pciSlot']:#x}",
     ]
     if "smbios" in m:
         args += ["-smbios", "type=1," + ",".join(k + "=" + v for k, v in m["smbios"].items())]
@@ -84,7 +90,10 @@ def plan(cfg, args):
         for mode in order:
             idx = 0x100 + m["bootOrder"].index(mode)
             origin = "固件 URL" if mode == "uri" else "DHCP " + mode.upper()
-            print(f"  Boot{idx:04X}  {origin} → {target(cfg, name, mode)}")
+            label = "SeaBIOS ROM" if "bios" in m else f"Boot{idx:04X}"
+            print(f"  {label}  {origin} → {target(cfg, name, mode)}")
+        if "ipxe" in dhcp["bootFiles"].get(name, {}) and "bios" not in m:
+            print("  iPXE →", target(cfg, name, "ipxe"))
         if disk:
             s = cfg["storage"]
             sample = s["disks"][disk]
@@ -95,7 +104,8 @@ def plan(cfg, args):
             print(f"  {disk}.img  {s['sizeMiB']} MiB 独立快照 ← {parent} ({state}){flag}")
         else:
             print("  无盘")
-        print(f"  固件变量 ← build/vars/{name}-{order[0]}.fd")
+        if "bios" not in m:
+            print(f"  固件变量 ← build/vars/{name}-{order[0]}.fd")
         if args.commands:
             print(" ", shlex.join(qemu(cfg, name, disk, "<session>/vars.fd")))
     print("\n发布路径 → 来源")
@@ -136,7 +146,13 @@ def serve(cfg, args):
             if "enable-tftp" in dhcp_config(cfg):
                 dns.append("--tftp-root=" + str(Path("build/www").resolve()))
             launch("dhcp", dns)
-        launch("http", ["python3", "-u", "-c", """
+        http_args = [str(IPv4Interface(net["address"]).ip), host, str(net["httpPort"])]
+        if registry.identities(cfg):
+            (session / "registry").mkdir(mode=0o700)
+            shutil.chown(session / "registry", user=host)
+            launch("http", ["python3", "-Bu", registry.__file__, *http_args, str(session)])
+        else:
+            launch("http", ["python3", "-u", "-c", """
 import os, sys, pwd, http.server
 account = pwd.getpwnam(sys.argv[2])
 os.chdir("build/www")
@@ -146,11 +162,12 @@ os.setgid(account.pw_gid)
 os.setuid(account.pw_uid)
 print("HTTP ready", httpd.server_address)
 httpd.serve_forever()
-""", str(IPv4Interface(net["address"]).ip), host, str(net["httpPort"])])
+""", *http_args])
         launch("capture", ["tcpdump", "-Z", "root", "-U", "-ni", bridge, "-s0", "-w", session / "boot.pcap"])
         time.sleep(1)
         require(all(p.poll() is None for p in services), f"请查看 {session} 的服务日志")
-        state = dict(pid=os.getpid(), ns=os.readlink("/proc/self/ns/net"), session=str(session), dhcp=enabled)
+        state = dict(pid=os.getpid(), ns=os.readlink("/proc/self/ns/net"), session=str(session), dhcp=enabled,
+                     dhcpPid=services[0].pid if enabled else None)
         (EVIDENCE / "latest.json").write_text(json.dumps(state))
         print("READY", session, "DHCP", enabled, flush=True)
         logs = [p.open(errors="replace") for p in session.glob("*.log")]
@@ -170,9 +187,7 @@ httpd.serve_forever()
             process.wait()
 
 
-def client(cfg, args):
-    name, host = args.action, cfg["hostUser"]
-    order, disk = selection(cfg, name, args)
+def active_session():
     latest = EVIDENCE / "latest.json"
     require(latest.exists(), "请先启动本实验 server")
     state = json.loads(latest.read_text())
@@ -184,18 +199,29 @@ def client(cfg, args):
     require(session.resolve().parent == EVIDENCE.resolve(), "会话目录异常")
     require((session / "manifest.yaml").read_bytes() == Path("build/manifest.yaml").read_bytes(),
             "构建产物与运行中的 server 不一致")
+    return state, session
+
+
+def client(cfg, args):
+    name, host = args.action, cfg["hostUser"]
+    order, disk = selection(cfg, name, args)
+    state, session = active_session()
+    pid = str(state["pid"])
     run_dir = session / (name + "-" + str(time.time_ns()))
     run_dir.mkdir()
     stem = f"{name}-{order[0]}"
     template = Path("build/vars") / (stem + ".fd")
     var = session / (stem + "-manual.fd") if args.setup or args.resume else run_dir / "vars.fd"
-    if args.resume:
+    if "bios" in cfg["machines"][name]:
+        require(not (args.setup or args.resume), "SeaBIOS 不使用 OVMF 设置")
+    elif args.resume:
         require(var.exists(), "请先在本次 server 会话中执行 --setup")
     elif args.setup and cfg["platform"]["firmware"]["setup"] == "ui-app":
         firmware.setup(template, var)
     else:
         shutil.copyfile(template, var)
-    shutil.chown(var, user=host)
+    if "bios" not in cfg["machines"][name]:
+        shutil.chown(var, user=host)
     command = qemu(cfg, name, disk, var, args.setup, args.headless)
     record = dict(machine=name, bootOrder=order, disk=disk, setup=args.setup, resume=args.resume,
                   dhcp=state["dhcp"], qemu=command)
@@ -212,10 +238,11 @@ def main():
     cfg = load()
     machines = cfg["machines"]
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["plan", "build", "check", "server", "inside", *machines])
+    parser.add_argument("action", choices=["plan", "build", "check", "server", "inside", "maintenance", *machines])
+    parser.add_argument("--mac")
     parser.add_argument("--machine", choices=machines)
     parser.add_argument("--commands", action="store_true")
-    parser.add_argument("--boot", choices=["uri", "http", "pxe"])
+    parser.add_argument("--boot", choices=["uri", "http", "pxe", "ipxe"])
     parser.add_argument("--disk")
     manual = parser.add_mutually_exclusive_group()
     manual.add_argument("--setup", action="store_true")
@@ -224,6 +251,7 @@ def main():
     parser.add_argument("--no-dhcp", action="store_true")
     args = parser.parse_args()
     action = args.action
+    require((action == "maintenance") == (args.mac is not None), "maintenance 需要且仅接受 --mac")
     if action == "plan":
         require(not (args.setup or args.resume or args.headless), "固件交互和显示参数仅适用于客户端")
         plan(cfg, args)
@@ -249,7 +277,13 @@ def main():
             print(cfg["lab"], "CHECK OK")
             return
         require(os.geteuid() == 0, "请使用 wsl -u root 启动")
-        if action == "inside":
+        if action == "maintenance":
+            require(args.mac.lower() in registry.identities(cfg), "非 iPXE 实验 MAC")
+            state, session = active_session()
+            build.run("runuser", "-u", cfg["hostUser"], "--", "python3", "-B", registry.__file__,
+                      "maintenance", session / "registry" / "boot.db", args.mac)
+            print("DHCP PID", state["dhcpPid"])
+        elif action == "inside":
             serve(cfg, args)
         else:
             client(cfg, args)

@@ -166,8 +166,17 @@ def validate(cfg):
         elif kind == "file" and path.startswith("optional/"):
             source(path, "optional")
             pins.add(path)
+        elif kind == "file" and dest.endswith(".ipxe"):
+            script = source(path, "config")
+            require(script.suffix == ".ipxe" and script.read_text().startswith("#!ipxe\n"), path)
         else:
             require(source(path, "config").suffix == ".cfg", path)
+    for m in machines.values():
+        if "bios" in m:
+            fields(m["bios"], "bios", "image rom")
+            for path in m["bios"].values():
+                source(path, "firmware")
+                pins.add(path)
     require(set(cfg["sha256"]) == pins, "sha256 必须覆盖且仅覆盖全部二进制输入")
     for path in pins:
         require(digest(path) == cfg["sha256"][path], f"{path} SHA-256 不符")
@@ -175,7 +184,7 @@ def validate(cfg):
     taps, macs = {net["bridge"], "lo"}, set()
     for name, m in machines.items():
         match(r"C[1-9][0-9]*", name, "机器名称")
-        fields(m, name, "vcpus memoryMiB nic bootOrder disk", "httpBootUrl smbios")
+        fields(m, name, "vcpus memoryMiB nic bootOrder disk", "httpBootUrl smbios bios")
         for key in ("vcpus", "memoryMiB"):
             number(m[key], f"{name}.{key}")
         nic = m["nic"]
@@ -195,16 +204,25 @@ def validate(cfg):
                 match(r"[A-Za-z0-9_. -]+", value, name + ".smbios")
         order = m["bootOrder"]
         require(isinstance(order, list) and order and len(order) == len(set(order))
-                and set(order) <= {"uri", "http", "pxe"}, name + " 启动顺序错误")
+                and (order == ["ipxe"] if "bios" in m else set(order) <= {"uri", "http", "pxe"}),
+                name + " 启动顺序错误")
         require(("uri" in order) == ("httpBootUrl" in m), name + " 固件 URL 与启动项不对应")
         expected = set(order) - {"uri"}
+        if "ipxe" in rules.get(name, {}):
+            require(order in (["ipxe"], ["pxe"]) and "smbios" in m, name + " iPXE 需要独立入口和 SMBIOS")
+            for key in ("product", "serial"):
+                match(r"[A-Za-z0-9_-]+", m["smbios"][key], name + "." + key)
+            expected.add("ipxe")
+            for script in (rules[name]["ipxe"], "default.ipxe", "gamma.ipxe", "delta.ipxe", "maintenance.ipxe"):
+                require(script.endswith(".ipxe") and "file" in assets.get(script, {}), "缺少脚本 " + script)
         require((name in rules) == bool(expected) and set(rules.get(name, {})) == expected,
                 name + " DHCP 文件与启动项不对应")
-        for mode in order:
+        for mode in set(order) - {"ipxe"}:
             url = target(cfg, name, mode)
             prefix = f"http://{endpoint(cfg)}/" if mode != "pxe" else f"tftp://{iface.ip}/"
             file = url.removeprefix(prefix)
-            require(url.startswith(prefix) and file in assets and ("efi" in assets[file] or "grub" in assets[file]),
+            loader = mode == "pxe" and "ipxe" in expected and file.endswith(".efi") and "file" in assets.get(file, {})
+            require(url.startswith(prefix) and file in assets and (loader or "efi" in assets[file] or "grub" in assets[file]),
                     f"{name} {mode} 的启动地址没有对应的 EFI 资源 {url}")
 
 
@@ -227,10 +245,15 @@ def dhcp_config(cfg):
                   "dhcp-option-force=tag:web,60,HTTPClient"]
     if any("pxe" in rule for rule in rules.values()):
         lines += ["enable-tftp", "dhcp-vendorclass=set:pxe,PXEClient"]
+    if any("ipxe" in rule for rule in rules.values()):
+        lines.append("dhcp-userclass=set:ipxe,iPXE")
     for name, rule in rules.items():
         lines.append(f"dhcp-mac=set:{name},{cfg['machines'][name]['nic']['mac']}")
         if "http" in rule:
             lines.append(f"dhcp-boot=tag:web,tag:{name},{target(cfg, name, 'http')}")
+        if "ipxe" in rule:
+            lines.append(f"dhcp-boot=tag:ipxe,tag:{name},{target(cfg, name, 'ipxe')}")
         if "pxe" in rule:
-            lines.append(f"dhcp-boot=tag:pxe,tag:{name},{rule['pxe']},,{iface.ip}")
+            stage = "tag:!ipxe," if "ipxe" in rule else ""
+            lines.append(f"dhcp-boot=tag:pxe,{stage}tag:{name},{rule['pxe']},,{iface.ip}")
     return "\n".join(lines) + "\n"
