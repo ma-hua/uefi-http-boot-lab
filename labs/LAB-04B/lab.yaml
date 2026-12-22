@@ -1,6 +1,6 @@
 # LAB-04B · 同一块样本盘，两个固定 URL，两套本地决策
 lab: LAB-04B
-hostUser: labuser
+hostUser: mahua
 platform:
   machine: q35
   accelerator: kvm

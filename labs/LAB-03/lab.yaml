@@ -1,6 +1,6 @@
 # LAB-03 · Delta 机器执行 Gamma 身份检查
 lab: LAB-03
-hostUser: labuser
+hostUser: mahua
 platform:
   machine: q35
   accelerator: kvm

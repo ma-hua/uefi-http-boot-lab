@@ -10,3 +10,4 @@ __pycache__/
 *.fd
 *.img
 *.efi
+*.deb

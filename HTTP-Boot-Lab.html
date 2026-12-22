@@ -18,7 +18,7 @@
 <div class="step"><b>每组独立生成</b>　build 下只有运行所需的固件变量、DHCP、发布文件、样本盘和 <a href="labs/LAB-04B/build/manifest.yaml">构建清单</a>。每次构建校验成功后替换该目录。evidence 保存会话配置、客户端 launch.yaml、串口和抓包。两类目录均排除在 Git 之外。</div></main>
 <h2>从干净目录复现</h2>
 <p>复制目标 LAB 目录和同级 infra 即可，保持相对位置。无需复制 build、evidence 或其他实验。请按 README.md 导入本地固件，二进制输入在 lab.yaml 中固定 SHA-256。</p>
-<p>本机使用 WSL Ubuntu-22.04、KVM、TUN/TAP 和普通用户 labuser（请替换为本机用户名）。运行虚拟机需要可用的 /dev/kvm、/dev/net/tun 及 kvm 组。换主机时核对 hostUser。<a href="labs/infra/toolchain.lock">工具版本基线</a> 按 base、grub、storage 分组，后两组用于 LAB-04 和 LAB-04B。构建时会报告版本差异，并在清单中记录实际版本。</p>
+<p>本机使用 WSL Ubuntu-22.04、KVM、TUN/TAP 和普通用户 mahua（请替换为本机用户名）。运行虚拟机需要可用的 /dev/kvm、/dev/net/tun 及 kvm 组。换主机时核对 hostUser。<a href="labs/infra/toolchain.lock">工具版本基线</a> 按 base、grub、storage 分组，后两组用于 LAB-04 和 LAB-04B。构建时会报告版本差异，并在清单中记录实际版本。</p>
 <p>在已配置的 Ubuntu 中，进入相应实验目录，依次执行 <code>bash lab.sh plan</code>、<code>bash lab.sh build</code> 和 <code>bash lab.sh check</code>。服务和客户端使用手册中的 root 入口。若修改通用代码，需重建使用该代码的实验。独立快照不改变原始样本盘。文件系统的时间和 UUID 可能随构建变化。</p>
 <p>所有实验构建后，运行 <a href="labs/test_infra.py">回归测试</a>，检查固件、启动来源、无效输入与盘内数据。无需启动虚拟机。</p>
 <pre>python3 -B labs/test_infra.py</pre><script>document.querySelectorAll("pre").forEach(p=>{if(!p.textContent.startsWith('wsl '))return;const b=document.createElement('button');b.className="copylab";b.textContent="复制";b.onclick=async()=>{try{await navigator.clipboard.writeText(p.textContent);b.textContent="已复制"}catch{let r=document.createRange();r.selectNodeContents(p);getSelection().removeAllRanges();getSelection().addRange(r);b.textContent="按 Ctrl+C"}};p.before(b)})</script></body></html>

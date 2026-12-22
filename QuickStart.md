@@ -1,0 +1,160 @@
+# Quick Start · Local Development Environment
+
+This guide sets up the project on Windows using WSL2 and Ubuntu 22.04, then builds and runs LAB-04B. The same build and test workflow applies to the other labs.
+
+The full labs require an x86-64 Ubuntu environment with working KVM and TUN/TAP devices. WSL2 does not guarantee KVM access on every Windows machine. If KVM is unavailable, use a Linux host with hardware virtualization enabled; the full YAML labs cannot run without it.
+
+## 1. Install WSL2 and Ubuntu
+
+In **Administrator PowerShell**:
+
+```powershell
+wsl --install -d Ubuntu-22.04
+```
+
+Restart if prompted, open Ubuntu, and create your Linux user. Verify the distribution is using WSL2:
+
+```powershell
+wsl --list --verbose
+```
+
+Ubuntu should show version `2`.
+
+## 2. Clone the project
+
+In Ubuntu:
+
+```bash
+cd ~
+git clone --branch refactor/iac https://github.com/ma-hua/uefi-http-boot-lab.git
+cd uefi-http-boot-lab
+```
+
+The examples below run from the repository root. To work in VS Code, install the WSL extension and run `code .` from this Ubuntu terminal.
+
+## 3. Install dependencies and check virtualization
+
+Install the project's tools:
+
+```bash
+sudo apt update
+sudo apt install git curl python3 python3-yaml python3-virt-firmware \
+  qemu-system-x86 dnsmasq-base iproute2 tcpdump util-linux \
+  gcc-mingw-w64-x86-64-posix binutils-mingw-w64-x86-64 \
+  grub-common grub-efi-amd64-bin e2fsprogs mtools parted
+```
+
+Check the architecture and required devices:
+
+```bash
+uname -m
+ls -l /dev/kvm /dev/net/tun
+getent group kvm
+```
+
+The architecture should be `x86_64`, and both device files must exist. If your user does not have KVM access and the `kvm` group exists, add the user to the group, then open a fresh Ubuntu login:
+
+```bash
+sudo usermod -aG kvm "$USER"
+```
+
+Running a lab's server and clients uses `sudo`; building and checking should be done as your ordinary user.
+
+## 4. Import the pinned OVMF firmware
+
+Firmware is not included in the repository. Download the Ubuntu OVMF package version used by the lab and extract it locally:
+
+```bash
+curl -fLO https://archive.ubuntu.com/ubuntu/pool/main/e/edk2/ovmf_2024.02-2ubuntu0.10_all.deb
+mkdir -p /tmp/uefi-lab-ovmf
+dpkg-deb -x ovmf_2024.02-2ubuntu0.10_all.deb /tmp/uefi-lab-ovmf
+bash labs/import-firmware.sh /tmp/uefi-lab-ovmf/usr/share/OVMF
+```
+
+The import script checks both firmware files against the SHA-256 values in each lab's `lab.yaml` and does not overwrite existing copies. If a check fails, verify the package version and any existing local firmware rather than bypassing the check.
+
+## 5. Set the local Ubuntu username
+
+Find your ordinary Linux username:
+
+```bash
+id -un
+```
+
+Before running a lab, edit its `lab.yaml` and replace the `hostUser: labuser` placeholder with that username. Do not use `root`. For example, edit `labs/LAB-04B/lab.yaml` before running LAB-04B. Keep this host-specific change local.
+
+## 6. Build and verify LAB-04B
+
+Run these commands as your ordinary Ubuntu user from the repository root:
+
+```bash
+bash labs/LAB-04B/lab.sh plan --commands
+bash labs/LAB-04B/lab.sh build
+bash labs/LAB-04B/lab.sh check
+```
+
+`plan` previews the configuration and generated command lines. `build` creates the EFI files, firmware variables, DHCP configuration, and sample disks. `check` verifies the build manifest, inputs, tools, and firmware variables. Successful build and check commands report `BUILD OK` and `CHECK OK`.
+
+The expected tool versions are recorded in [toolchain.lock](labs/infra/toolchain.lock). The build may report version differences if your Ubuntu package versions differ from the tested baseline.
+
+### Optional: show QEMU graphics windows
+
+LAB-04B defaults to `display: none`, so QEMU runs without a graphics window. To show one for each client, install the GTK display backend:
+
+```bash
+sudo apt install qemu-system-gui
+```
+
+In `labs/LAB-04B/lab.yaml`, change `platform.display` from `none` to `gtk` before building:
+
+```yaml
+  display: gtk
+```
+
+Then run the build and check commands above. On WSL, graphical windows require WSLg or another working Linux desktop. The serial output still appears in each client terminal; use **Ctrl+A**, release, then **x** there to exit QEMU.
+
+## 7. Run the two-machine test
+
+Open three Ubuntu terminals, each in the repository root.
+
+**Terminal 1 — server:**
+
+```bash
+sudo bash labs/LAB-04B/lab.sh server
+```
+
+Wait for `READY` and leave this terminal running.
+
+**Terminal 2 — client C1:**
+
+```bash
+sudo bash labs/LAB-04B/lab.sh C1
+```
+
+**Terminal 3 — client C2:**
+
+```bash
+sudo bash labs/LAB-04B/lab.sh C2
+```
+
+With the default configuration, C1 should report `UPDATE` because its installed version is older than its target. C2 should report `RECOVERY` because its disk contains a recovery marker. Both machines use independent snapshots of the sample disk.
+
+The session directory printed by the server contains DHCP and HTTP logs, `boot.pcap`, and client console logs. To exit each client, press **Ctrl+A**, release, then press **x**. After both clients exit, press **Ctrl+C** in the server terminal.
+
+## 8. Build and test all labs
+
+To build and check every lab, then run the automated tests:
+
+```bash
+set -e
+for lab in labs/LAB-*/lab.sh; do
+  bash "$lab" plan
+  bash "$lab" build
+  bash "$lab" check
+done
+python3 -B labs/test_infra.py
+```
+
+The tests inspect build outputs and do not boot virtual machines. Generated files, firmware, disk images, logs, and packet captures are local and excluded from Git.
+
+For experiment details, see each lab's `manual.html`. For the architecture and implementation, start with [README.md](README.md).

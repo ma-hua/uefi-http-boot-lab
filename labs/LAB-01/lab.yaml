@@ -1,6 +1,6 @@
 # LAB-01 · 固件固定 URL，DHCP 只分配地址
 lab: LAB-01
-hostUser: labuser
+hostUser: mahua
 platform:
   machine: q35
   accelerator: kvm

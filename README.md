@@ -4,7 +4,7 @@
 
 这个分支把每组实验的虚拟机、网卡、固件启动项、发布文件和模拟磁盘写进一份 `lab.yaml`。用同一套工具预览、构建和检查环境，再从串口和网络请求验证自己的猜想。比如在 LAB 04B 中，两台机器看到相同的磁盘内容，却给出不同的判断。
 
-[基础教程](LAB-00.md) · [实验结果](RESULTS.md) · [MIT](LICENSE)
+[快速开始](QuickStart.md) · [实验结果](RESULTS.md) · [MIT](LICENSE)
 
 克隆后用浏览器打开根目录的 [HTTP-Boot-Lab.html](HTTP-Boot-Lab.html)，可以浏览图解、操作手册和源码。GitHub 文件页显示 HTML 源码。生成文件和运行记录的链接在本地完成对应步骤后才可用。
 
@@ -18,7 +18,7 @@
 
 ## 1. 准备环境
 
-以下命令在 Ubuntu x86-64 中执行。验证环境使用 WSL2、Ubuntu 22.04、QEMU 6.2 和来自 Ubuntu 24.04 的 OVMF 2024.02。查看[工具版本基线](labs/infra/toolchain.lock)。版本差异会在构建时提示。运行虚拟机需要 KVM、TUN/TAP、kvm 组和 sudo 权限。仅学习 TCG 和 UEFI Shell 可以先做 LAB 00。
+以下命令在 Ubuntu x86-64 中执行。验证环境使用 WSL2、Ubuntu 22.04、QEMU 6.2 和来自 Ubuntu 24.04 的 OVMF 2024.02。查看[工具版本基线](labs/infra/toolchain.lock)。版本差异会在构建时提示。运行虚拟机需要 KVM、TUN/TAP、kvm 组和 sudo 权限。Windows/WSL2 的本地开发环境步骤见[快速开始](QuickStart.md)。
 
 ```bash
 git clone --branch refactor/iac https://github.com/ma-hua/uefi-http-boot-lab.git
@@ -29,7 +29,7 @@ ls -l /dev/kvm /dev/net/tun
 getent group kvm
 ```
 
-用普通用户运行构建。把目标实验 lab.yaml 中的 hostUser 从 labuser 改成 `id -un` 显示的本地普通用户名。仅在本地修改，提交前恢复占位值。不要使用 root 作为 hostUser。
+用普通用户运行构建。把目标实验 lab.yaml 中的 hostUser 从 mahua 改成 `id -un` 显示的本地普通用户名。仅在本地修改，提交前恢复占位值。不要使用 root 作为 hostUser。
 
 ### 导入固件
 

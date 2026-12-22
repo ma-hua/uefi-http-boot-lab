@@ -1,6 +1,6 @@
 # LAB-04 · 同一份 GRUB，切换本地安装状态
 lab: LAB-04
-hostUser: labuser
+hostUser: mahua
 platform:
   machine: q35
   accelerator: kvm

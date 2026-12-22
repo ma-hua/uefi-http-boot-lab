@@ -1,6 +1,6 @@
 # LAB-02 · 固件 URL 与 DHCP 启动文件故意交叉
 lab: LAB-02
-hostUser: labuser
+hostUser: mahua
 platform:
   machine: q35
   accelerator: kvm
