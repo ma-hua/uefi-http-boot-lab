@@ -1,6 +1,21 @@
 # 实验观察记录
 
-## IaC 分支 · 本轮验证
+## LAB 05 · 按 DHCP 请求能力分派
+
+在 WSL2 Ubuntu 22.04 的临时副本中使用本机普通账户、QEMU/KVM 和固定摘要的固件。三台客户机同时启动，使用无窗口模式和 QEMU 屏幕抓图核对结果。六组实验构建成功，全部七项基础设施测试通过。本轮开机仅验证 LAB 05。
+
+| 请求阶段 | Option 93 | iPXE User Class | 实际结果 |
+|---|---:|---|---|
+| C1 固件 | 16 | 无 | DHCP 只分配网络参数，固定 URL 加载 one.efi，显示 CLIENT ONE / EFI RUNNING |
+| C2 网卡 ROM | 0 | 有 | 直接取得 entry.ipxe，显示 GAMMA OK |
+| C3 固件 | 7 | 无 | TFTP 加载 snponly.efi |
+| C3 加载后 | 7 | 有 | 取得 entry.ipxe，显示 DELTA OK |
+
+C3 两个阶段的 MAC 均为 52:54:00:42:00:03，租约均为 192.0.2.118。生成的配置没有设备映射。首次启动时 C3 屏幕有一条 Network unreachable 发送计数，随后 IPv4 DHCP、脚本加载及注册均成功。该计数原因未确定。
+
+将 C2 改派至维护模式后，C2 和 C3 再次启动分别获取 maintenance.ipxe 和 delta.ipxe，均跳过首次注册。改派前后 dnsmasq PID 均为 2095，持续观察到新的 DHCPACK。停止并重启 S 后，改派命令报告 MAC 尚未注册。C2 再次请求 default.ipxe 并注册为 Gamma。验证仅覆盖这三台虚拟机及标记脚本。MAC 与 SMBIOS 由客户机报告，不能用于可信身份认证。
+
+## IaC 分支 · 以往验证
 
 五组实验均完成 plan、build 和 check。五项自动测试通过，覆盖输入和产物、启动项、静态 URL、配置错误和磁盘内容。LAB 01–04 的历史启动记录保留在下方，本轮没有重跑这四组完整开机流程。
 

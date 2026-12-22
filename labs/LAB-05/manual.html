@@ -16,9 +16,9 @@ pre button{float:right;margin:0 0 6px 10px}textarea{padding:12px;min-height:200p
 @media print{button{display:none}}
 </style>
 <body>
-<header><small>LAB 05　 /　 三机对照　 /　 开机结果待实测</small>
-<h1>三种启动入口，怎样给新设备分配角色？</h1>
-保持 DHCP 运行，只改变下一次启动时 HTTP 返回的脚本。</header>
+<header><small>LAB 05　 /　 三机对照　 /　 按请求能力分派</small>
+<h1>同一台客户机，为什么会收到两个不同的启动文件？</h1>
+先验证 DHCP 如何识别当前启动环境，再保持 DHCP 运行，在线切换下一次启动的角色。</header>
 <nav><a href="../../HTTP-Boot-Lab.html">实验首页</a>　<a href="lab.yaml">资源声明</a>　<a href="#start">启动</a>　<a href="#switch">在线切换</a>　<a href="#check">记录</a></nav>
 <h2>01　先画出数据路径</h2>
 <p>S 在独立网络命名空间内提供 br0（192.0.2.1/24）、dnsmasq DHCP/TFTP、HTTP 与会话注册表。三台无盘虚拟机都用 DHCP 获取地址。MAC 前缀为 52:54:00:42:00。</p>
@@ -26,6 +26,7 @@ pre button{float:right;margin:0 0 6px 10px}textarea{padding:12px;min-height:200p
 <tr><td>C1 · :01</td><td>OVMF 固件 URL → HTTP one.efi；不下发启动文件，不注册</td><td>CLIENT ONE / EFI RUNNING</td></tr>
 <tr><td>C2 · :02</td><td>SeaBIOS → virtio 网卡 iPXE ROM → DHCP → HTTP entry.ipxe；不走 TFTP</td><td>LAB-05 GAMMA OK</td></tr>
 <tr><td>C3 · :03</td><td>OVMF PXEv4 → DHCP → TFTP snponly.efi → iPXE DHCP → HTTP entry.ipxe</td><td>LAB-05 DELTA OK</td></tr></table>
+<p>检查 build/dhcp.conf，确认没有按 MAC 分派的规则。Option 77 为 iPXE 时下发 entry.ipxe。其余请求仅在 Option 60 包含 PXEClient 且 Option 93 为 7（UEFI x64）时下发 snponly.efi，否则只分配网络参数。重点对照 C3 两阶段的 Option 77，第二阶段仍带有 PXEClient，规则中的 !ipxe 可防止重复加载。</p>
 <aside>C3 只配置 PXE 入口，模拟没有 HTTP Boot 的 UEFI 机器，并非从 OVMF 中移除了 HTTP 模块。C3 后续的 HTTP 由 iPXE 发起。这里的最终镜像是标记脚本，不安装系统。</aside>
 <h2>02　准备资源</h2>
 <p>从仓库根目录操作。按 <a href="../../QuickStart.md">Quick Start</a> 准备 Ubuntu 22.04 x86-64、KVM、TUN/TAP、kvm 组、WSLg 或图形桌面，导入指定版本 OVMF。把 <a href="lab.yaml">hostUser</a> 改为本机普通用户名。仅运行服务和客户机、切换配置时用 sudo。</p>
@@ -48,10 +49,10 @@ bash labs/LAB-05/lab.sh check</pre>
        → GET /default.ipxe → 读取 SMBIOS 产品名并选择角色
        → GET /register/MAC/产品/序列号/角色
        → GET /gamma.ipxe 或 /delta.ipxe → 屏幕显示 OK</pre>
-<p>示例：C2 的产品是 Gamma，序列号 GAMMA-002；C3 是 Delta、DELTA-003。注册后立即执行，无须重启。这里“新设备”指 MAC 已列入实验声明、但尚未在本会话注册的设备。未声明 MAC 不分配启动文件。未知产品、身份冲突或角色冲突不得进入角色脚本。HTTP 403 或 STOP 是拒绝证据。MAC 和 SMBIOS 不是身份认证，只用于隔离实验。</p></details>
+<p>示例：C2 的产品是 Gamma，序列号 GAMMA-002；C3 是 Delta、DELTA-003。注册后立即执行，无须重启。注册服务不读取虚拟机清单。首次有效注册在内存中绑定 MAC、产品和序列号，后续同一 MAC 必须匹配。未知产品、身份冲突或角色冲突不得进入角色脚本。HTTP 403 或 STOP 是拒绝证据。MAC 和 SMBIOS 不是身份认证，只用于隔离实验。</p></details>
 <h2 id="switch">04　重新启动、在线改派、清空会话</h2>
 <ol><li>退出 C2、C3，保持 S 运行，用上面的命令重新启动两台。仍应执行各自角色，但这一次 lookup 后不再请求 default.ipxe 或 register。C3 每次仍需 TFTP 加载 iPXE。</li>
-<li>退出两台，在空闲终端执行下列命令。记录切换前后的 dhcpPid 和 session，确认进程仍在。</li></ol>
+<li>维护命令通过会话私有目录中的 Unix 套接字更新服务内存，不写数据库。停止服务后记录消失，日志和抓包仅供复核，不用于恢复。退出两台，在空闲终端执行下列命令。记录切换前后的 dhcpPid 和 session，确认进程仍在。</li></ol>
 <pre>cat labs/LAB-05/evidence/latest.json
 sudo bash labs/LAB-05/lab.sh maintenance --mac 52:54:00:42:00:02
 cat labs/LAB-05/evidence/latest.json
@@ -59,10 +60,12 @@ ps -p "$(python3 -c 'import json; print(json.load(open("labs/LAB-05/evidence/lat
 <p>再次启动 C2、C3。要求同一个 dnsmasq 仍有新的 DHCPACK；C2 显示 LAB-05 MAINTENANCE OK，C3 仍显示 DELTA OK。无需重建、重启服务或改变已运行客户机。这验证分派变化不需重启 DHCP，不验证双机容灾或每个请求都无丢包。</p>
 <p>退出所有客户机，再在 S 按 Ctrl+C。重新启动 S，确认会话路径改变。先重试 maintenance 命令，应报告 MAC 尚未注册。再开 C2，应重新注册为 Gamma，不应继续维护模式。结束时同样先关闭客户机再停止 S。</p>
 <h2 id="check">05　证据与判读</h2>
-<p>到 <a href="evidence/">evidence</a> 中查看对应会话的 dhcp.log、http.log、boot.pcap、registry/boot.db 和各次启动的 launch.yaml、console.log。用 MAC 和租约 IP 串联请求。HTTP 200 只能证明下载，不能代替屏幕标记。</p>
+<p>在仓库根目录下检查抓包。将 SESSION 替换为 S 输出的会话目录（相对于 labs/LAB-05）。对照同一 MAC 的请求、事务 ID 与应答中的启动文件。区分 DHCP 重传与真实的阶段变化。</p>
+<pre>tcpdump -nn -vvv -r labs/LAB-05/SESSION/boot.pcap 'udp port 67 or udp port 68'</pre>
+<p>到 <a href="evidence/">evidence</a> 中查看对应会话的 dhcp.log、http.log、boot.pcap 和各次启动的 launch.yaml、console.log。用 MAC 和租约 IP 串联请求。HTTP 200 只能证明下载，不能代替屏幕标记。</p>
 <details><summary>排错与反例</summary>
 <ul><li>C3 重复下载 snponly.efi：检查 DHCP option 77 是否为 iPXE，原生 PXE 规则必须排除 iPXE。C2 不应有该下载。</li>
-<li>HTTP 403：检查请求中的 MAC、product 和 serial 是否与声明一致。可停止 S，临时把 C2 的 product 改为 Unknown，重新 build、check、启动 S 和 C2；应拒绝且不写入登记。还原后再构建。</li>
+<li>HTTP 403：检查产品是否受支持、角色是否匹配，以及身份是否与本次首次登记一致。可停止 S，临时把 C2 的 product 改为 Unknown，重新 build、check、启动 S 和 C2；应拒绝且不写入登记。还原后再构建。</li>
 <li>只有图形窗口空白或 GTK 报错：确认 WSLg、DISPLAY、图形包；不要把无串口输出当成没有启动。</li></ul></details>
 <textarea id="notes" aria-label="实验记录">会话 / DHCP PID：
 C1 地址 / URI / 屏幕：

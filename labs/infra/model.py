@@ -108,14 +108,20 @@ def endpoint(cfg):
 def target(cfg, name, mode):
     if mode == "uri":
         return cfg["machines"][name]["httpBootUrl"]
-    file = cfg["network"]["dhcp"]["bootFiles"][name][mode]
+    dhcp = cfg["network"]["dhcp"]
+    if "bootRules" in dhcp:
+        file = dhcp["bootRules"]["uefiX64Pxe" if mode == "pxe" else mode]
+    else:
+        file = dhcp["bootFiles"][name][mode]
     if mode == "pxe":
         return f"tftp://{IPv4Interface(cfg['network']['address']).ip}/{file}"
     return f"http://{endpoint(cfg)}/{file}"
 
 
 def validate(cfg):
-    fields(cfg, "lab.yaml", "lab hostUser platform network publish machines sha256", "storage")
+    fields(cfg, "lab.yaml", "lab hostUser platform network publish machines sha256", "storage registration")
+    if "registration" in cfg:
+        require(cfg["registration"] == "memory", "registration requires memory")
     match(r"[A-Za-z0-9_-]+", cfg["lab"], "lab")
     match(r"[a-z_][a-z0-9_-]*", cfg["hostUser"], "hostUser")
     require(cfg["hostUser"] != "root", "客户机应由普通用户运行")
@@ -139,7 +145,12 @@ def validate(cfg):
     number(net["httpPort"], "httpPort", 65535)
     iface = IPv4Interface(net["address"])
     dhcp = net["dhcp"]
-    fields(dhcp, "network.dhcp", "enabled pool lease bootFiles")
+    fields(dhcp, "network.dhcp", "enabled pool lease", "bootFiles bootRules")
+    require(("bootFiles" in dhcp) != ("bootRules" in dhcp), "choose bootFiles or bootRules")
+    policy = dhcp.get("bootRules")
+    if "bootRules" in dhcp:
+        fields(policy, "bootRules", "ipxe uefiX64Pxe")
+        require(dhcp["enabled"], "bootRules requires DHCP")
     require(type(dhcp["enabled"]) is bool, "dhcp.enabled 必须是布尔值")
     require(isinstance(dhcp["pool"], list) and len(dhcp["pool"]) == 2, "地址池需要首尾两个地址")
     start, end = map(IPv4Address, dhcp["pool"])
@@ -148,7 +159,7 @@ def validate(cfg):
             and subnet.network_address < iface.ip < subnet.broadcast_address
             and not start <= iface.ip <= end, "地址池越界或包含服务器地址")
     match(r"[1-9][0-9]*[mhs]", dhcp["lease"], "lease")
-    machines, rules = cfg["machines"], dhcp["bootFiles"]
+    machines, rules = cfg["machines"], dhcp.get("bootFiles", {})
     require(isinstance(machines, dict) and machines, "machines 不能为空")
     require(isinstance(rules, dict) and rules.keys() <= machines.keys(), "DHCP 指向未知机器")
     require(dhcp["enabled"] or not rules, "关闭 DHCP 后不能指定启动文件")
@@ -181,6 +192,15 @@ def validate(cfg):
     for path in pins:
         require(digest(path) == cfg["sha256"][path], f"{path} SHA-256 不符")
 
+    if policy:
+        loader = policy["uefiX64Pxe"]
+        require(loader.endswith(".efi") and "file" in assets.get(loader, {}), "missing UEFI loader")
+        scripts = [policy["ipxe"]]
+        if "registration" in cfg:
+            scripts.extend(["default.ipxe", "gamma.ipxe", "delta.ipxe", "maintenance.ipxe"])
+        for script in scripts:
+            require(script.endswith(".ipxe") and "file" in assets.get(script, {}), "missing script " + script)
+
     taps, macs = {net["bridge"], "lo"}, set()
     for name, m in machines.items():
         match(r"C[1-9][0-9]*", name, "机器名称")
@@ -208,20 +228,20 @@ def validate(cfg):
                 name + " 启动顺序错误")
         require(("uri" in order) == ("httpBootUrl" in m), name + " 固件 URL 与启动项不对应")
         expected = set(order) - {"uri"}
-        if "ipxe" in rules.get(name, {}):
-            require(order in (["ipxe"], ["pxe"]) and "smbios" in m, name + " iPXE 需要独立入口和 SMBIOS")
-            for key in ("product", "serial"):
-                match(r"[A-Za-z0-9_-]+", m["smbios"][key], name + "." + key)
-            expected.add("ipxe")
-            for script in (rules[name]["ipxe"], "default.ipxe", "gamma.ipxe", "delta.ipxe", "maintenance.ipxe"):
-                require(script.endswith(".ipxe") and "file" in assets.get(script, {}), "缺少脚本 " + script)
-        require((name in rules) == bool(expected) and set(rules.get(name, {})) == expected,
-                name + " DHCP 文件与启动项不对应")
+        if policy:
+            require(order in (["uri"], ["ipxe"], ["pxe"]), "unsupported bootRules mode")
+            if expected and "registration" in cfg:
+                require("smbios" in m, name + " requires SMBIOS")
+                for key in ("product", "serial"):
+                    match(r"[A-Za-z0-9_-]+", m["smbios"][key], name + "." + key)
+        else:
+            require("ipxe" not in expected and (name in rules) == bool(expected)
+                    and set(rules.get(name, {})) == expected, name + " DHCP 文件与启动项不对应")
         for mode in set(order) - {"ipxe"}:
             url = target(cfg, name, mode)
             prefix = f"http://{endpoint(cfg)}/" if mode != "pxe" else f"tftp://{iface.ip}/"
             file = url.removeprefix(prefix)
-            loader = mode == "pxe" and "ipxe" in expected and file.endswith(".efi") and "file" in assets.get(file, {})
+            loader = mode == "pxe" and policy is not None and file.endswith(".efi") and "file" in assets.get(file, {})
             require(url.startswith(prefix) and file in assets and (loader or "efi" in assets[file] or "grub" in assets[file]),
                     f"{name} {mode} 的启动地址没有对应的 EFI 资源 {url}")
 
@@ -236,24 +256,27 @@ def dhcp_config(cfg):
     net = cfg["network"]
     dhcp = net["dhcp"]
     iface = IPv4Interface(net["address"])
-    rules = dhcp["bootFiles"]
     pool = ",".join([*dhcp["pool"], str(iface.netmask), dhcp["lease"]])
     lines = ["port=0", "interface=" + net["bridge"], "bind-interfaces", "dhcp-range=" + pool,
              "dhcp-option=3", "dhcp-option=6", "log-dhcp", "log-facility=-"]
+    if "bootRules" in dhcp:
+        policy = dhcp["bootRules"]
+        lines += ["enable-tftp", "dhcp-userclass=set:ipxe,iPXE",
+                  "dhcp-vendorclass=set:pxe,PXEClient",
+                  "dhcp-match=set:x64,option:client-arch,7",
+                  f"dhcp-boot=tag:ipxe,http://{endpoint(cfg)}/{policy['ipxe']}",
+                  f"dhcp-boot=tag:pxe,tag:x64,tag:!ipxe,{policy['uefiX64Pxe']},,{iface.ip}"]
+        return "\n".join(lines) + "\n"
+    rules = dhcp["bootFiles"]
     if any("http" in rule for rule in rules.values()):
         lines += ["dhcp-no-override", "dhcp-vendorclass=set:web,HTTPClient",
                   "dhcp-option-force=tag:web,60,HTTPClient"]
     if any("pxe" in rule for rule in rules.values()):
         lines += ["enable-tftp", "dhcp-vendorclass=set:pxe,PXEClient"]
-    if any("ipxe" in rule for rule in rules.values()):
-        lines.append("dhcp-userclass=set:ipxe,iPXE")
     for name, rule in rules.items():
         lines.append(f"dhcp-mac=set:{name},{cfg['machines'][name]['nic']['mac']}")
         if "http" in rule:
             lines.append(f"dhcp-boot=tag:web,tag:{name},{target(cfg, name, 'http')}")
-        if "ipxe" in rule:
-            lines.append(f"dhcp-boot=tag:ipxe,tag:{name},{target(cfg, name, 'ipxe')}")
         if "pxe" in rule:
-            stage = "tag:!ipxe," if "ipxe" in rule else ""
-            lines.append(f"dhcp-boot=tag:pxe,{stage}tag:{name},{rule['pxe']},,{iface.ip}")
+            lines.append(f"dhcp-boot=tag:pxe,tag:{name},{rule['pxe']},,{iface.ip}")
     return "\n".join(lines) + "\n"

@@ -1,5 +1,6 @@
 lab: LAB-05
-hostUser: mahua
+hostUser: labuser
+registration: memory
 platform:
   machine: q35
   accelerator: kvm
@@ -20,9 +21,9 @@ network:
     enabled: true
     pool: [192.0.2.101, 192.0.2.150]
     lease: 10m
-    bootFiles:
-      C2: {ipxe: entry.ipxe}
-      C3: {pxe: snponly.efi, ipxe: entry.ipxe}
+    bootRules:
+      ipxe: entry.ipxe
+      uefiX64Pxe: snponly.efi
 
 publish:
   one.efi: {efi: src/one.c}

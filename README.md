@@ -22,7 +22,7 @@
 以下命令在 Ubuntu x86-64 中执行。验证环境使用 WSL2、Ubuntu 22.04、QEMU 6.2 和来自 Ubuntu 24.04 的 OVMF 2024.02。查看[工具版本基线](labs/infra/toolchain.lock)。版本差异会在构建时提示。运行虚拟机需要 KVM、TUN/TAP、kvm 组和 sudo 权限。Windows/WSL2 的本地开发环境步骤见[快速开始](QuickStart.md)。
 
 ```bash
-git clone --branch refactor/iac https://github.com/ma-hua/uefi-http-boot-lab.git
+git clone --branch refactor/iac-2-draft https://github.com/ma-hua/uefi-http-boot-lab.git
 cd uefi-http-boot-lab
 sudo apt update
 sudo apt install python3 python3-yaml python3-virt-firmware qemu-system-x86 dnsmasq-base iproute2 tcpdump util-linux gcc-mingw-w64-x86-64-posix binutils-mingw-w64-x86-64 grub-common grub-efi-amd64-bin e2fsprogs mtools parted
@@ -52,7 +52,7 @@ sudo apt install seabios ipxe-qemu ipxe qemu-system-gui
 bash labs/LAB-05/prepare.sh
 ```
 
-按[三机实验手册](labs/LAB-05/manual.html)验证。C1 直连固定 URL；C2、C3 在同一会话首次注册。后续按 MAC 分派脚本，不重启 DHCP。注册表不会跨会话保留。
+按[三机实验手册](labs/LAB-05/manual.html)验证。DHCP 只根据请求中的 iPXE、PXEClient 和架构信息分派，无设备映射。C1 使用固定 URL，C2 直接获得脚本，C3 先加载 snponly.efi，再以同一 MAC 获取脚本。注册与维护状态只在服务内存中保存，重启即清空。
 
 在仓库根目录运行。以 LAB 04B 为例，先比较两台机器的 httpBootUrl、bootOrder 和 disk。
 

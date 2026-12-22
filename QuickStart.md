@@ -28,7 +28,7 @@ In Ubuntu:
 
 ```bash
 cd ~
-git clone --branch refactor/iac https://github.com/ma-hua/uefi-http-boot-lab.git
+git clone --branch refactor/iac-2-draft https://github.com/ma-hua/uefi-http-boot-lab.git
 cd uefi-http-boot-lab
 ```
 

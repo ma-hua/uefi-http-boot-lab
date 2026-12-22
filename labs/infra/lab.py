@@ -41,16 +41,17 @@ def qemu(cfg, name, disk, var, setup=False, headless=False):
         args += ["-serial", p["serial"]]
         if setup and fw["setup"] == "paused-serial":
             args += ["-S"]
-    rom = ""
+    nic_options = "romfile="
     if "bios" in m:
         args += ["-bios", m["bios"]["image"], "-boot", "order=n"]
-        rom = str(Path(m["bios"]["rom"]).resolve())
+        # 固定版本的 virtio iPXE ROM 对应现代 PCI 设备 ID 1af4:1041。
+        nic_options += str(Path(m["bios"]["rom"]).resolve()) + ",disable-legacy=on"
     else:
         args += ["-drive", f"if=pflash,unit=0,format=raw,readonly=on,file={fw['code']}",
                  "-drive", f"if=pflash,unit=1,format=raw,file={var}"]
     args += [
         "-netdev", f"tap,id=lab,ifname={nic['tap']},script=no,downscript=no",
-        "-device", f"{nic['model']},netdev=lab,mac={nic['mac']},romfile={rom},addr={nic['pciSlot']:#x}",
+        "-device", f"{nic['model']},netdev=lab,mac={nic['mac']},{nic_options},addr={nic['pciSlot']:#x}",
     ]
     if "smbios" in m:
         args += ["-smbios", "type=1," + ",".join(k + "=" + v for k, v in m["smbios"].items())]
@@ -74,7 +75,7 @@ def plan(cfg, args):
     print(f"S  独立网络命名空间 · {net['bridge']} {net['address']} · HTTP http://{endpoint(cfg)}/")
     if dhcp["enabled"] and not args.no_dhcp:
         print("DHCP", " – ".join(dhcp["pool"]), dhcp["lease"],
-              "按 MAC 指定启动文件" if dhcp["bootFiles"] else "仅分配地址，不指定启动文件")
+              "按请求能力分派" if "bootRules" in dhcp else "按 MAC 指定启动文件" if dhcp["bootFiles"] else "仅分配地址，不指定启动文件")
     else:
         print("DHCP 关闭，若没有手动设置 IP，固件的 DHCP 请求不会得到应答")
     print("OVMF", p["firmware"]["code"], "＋", p["firmware"]["template"])
@@ -92,7 +93,7 @@ def plan(cfg, args):
             origin = "固件 URL" if mode == "uri" else "DHCP " + mode.upper()
             label = "SeaBIOS ROM" if "bios" in m else f"Boot{idx:04X}"
             print(f"  {label}  {origin} → {target(cfg, name, mode)}")
-        if "ipxe" in dhcp["bootFiles"].get(name, {}) and "bios" not in m:
+        if "bootRules" in dhcp and "pxe" in order:
             print("  iPXE →", target(cfg, name, "ipxe"))
         if disk:
             s = cfg["storage"]
@@ -147,7 +148,7 @@ def serve(cfg, args):
                 dns.append("--tftp-root=" + str(Path("build/www").resolve()))
             launch("dhcp", dns)
         http_args = [str(IPv4Interface(net["address"]).ip), host, str(net["httpPort"])]
-        if registry.identities(cfg):
+        if "registration" in cfg:
             (session / "registry").mkdir(mode=0o700)
             shutil.chown(session / "registry", user=host)
             launch("http", ["python3", "-Bu", registry.__file__, *http_args, str(session)])
@@ -278,10 +279,10 @@ def main():
             return
         require(os.geteuid() == 0, "请使用 wsl -u root 启动")
         if action == "maintenance":
-            require(args.mac.lower() in registry.identities(cfg), "非 iPXE 实验 MAC")
+            require("registration" in cfg, "本实验没有注册服务")
             state, session = active_session()
             build.run("runuser", "-u", cfg["hostUser"], "--", "python3", "-B", registry.__file__,
-                      "maintenance", session / "registry" / "boot.db", args.mac)
+                      "maintenance", session / "registry", args.mac)
             print("DHCP PID", state["dhcpPid"])
         elif action == "inside":
             serve(cfg, args)

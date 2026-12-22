@@ -58,29 +58,35 @@ class LabTests(unittest.TestCase):
     def test_mixed_boot(self):
         cfg = self.open_lab("LAB-05")
         lines = model.dhcp_config(cfg).splitlines()
-        self.assertFalse(any("tag:C1" in line for line in lines))
+        self.assertFalse(any("dhcp-mac" in line or "tag:C" in line for line in lines))
         self.assertIn("dhcp-userclass=set:ipxe,iPXE", lines)
-        self.assertEqual([line for line in lines if "snponly.efi" in line],
-                         ["dhcp-boot=tag:pxe,tag:!ipxe,tag:C3,snponly.efi,,192.0.2.1"])
-        for name in ("C2", "C3"):
-            self.assertIn(f"dhcp-boot=tag:ipxe,tag:{name},http://192.0.2.1/entry.ipxe", lines)
+        self.assertIn("dhcp-vendorclass=set:pxe,PXEClient", lines)
+        self.assertIn("dhcp-match=set:x64,option:client-arch,7", lines)
+        self.assertNotIn("dhcp-match=set:x64,option:client-arch,9", lines)
+        self.assertEqual([line for line in lines if line.startswith("dhcp-boot=")], [
+            "dhcp-boot=tag:ipxe,http://192.0.2.1/entry.ipxe",
+            "dhcp-boot=tag:pxe,tag:x64,tag:!ipxe,snponly.efi,,192.0.2.1"])
+        self.assertEqual(model.dhcp_config(cfg), model.dhcp_config({"network": cfg["network"]}))
+        mixed = deepcopy(cfg)
+        mixed["network"]["dhcp"]["bootFiles"] = {}
+        with self.assertRaises(ValueError):
+            model.validate(mixed)
         bios = " ".join(lab.qemu(cfg, "C2", None, None))
         self.assertNotIn("pflash", bios)
         self.assertIn("-boot order=n", bios)
-        self.assertIn("pxe-virtio.rom", bios)
+        self.assertIn("pxe-virtio.rom,disable-legacy=on", bios)
         self.assertIn("romfile=,", " ".join(lab.qemu(cfg, "C3", None, "vars.fd")))
         self.assertEqual({path.name for path, _ in build.boot_images(cfg, Path("build"))},
                          {"C1-uri.fd", "C3-pxe.fd"})
 
     def test_registration(self):
         cfg = self.open_lab("LAB-05")
-        clients = registry.identities(cfg)
+        clients = {m["nic"]["mac"]: (m["smbios"]["product"], m["smbios"]["serial"])
+                   for m in cfg["machines"].values() if "smbios" in m}
         mac = cfg["machines"]["C2"]["nic"]["mac"]
-        with TemporaryDirectory() as folder, ThreadingHTTPServer(("127.0.0.1", 0), registry.Handler) as server:
-            server.db = Path(folder) / "boot.db"
-            server.clients = clients
+        with ThreadingHTTPServer(("127.0.0.1", 0), registry.Handler) as server:
+            server.registry = registry.Registry()
             server.host = model.endpoint(cfg)
-            registry.initialize(server.db)
             worker = Thread(target=server.serve_forever)
             worker.start()
 
@@ -96,7 +102,7 @@ class LabTests(unittest.TestCase):
 
             try:
                 with self.assertRaises(ValueError):
-                    registry.maintenance(server.db, mac)
+                    server.registry.maintenance(mac)
                 for address, (product, serial) in clients.items():
                     identity = f"{address}/{product}/{serial}"
                     role = product.lower()
@@ -104,15 +110,16 @@ class LabTests(unittest.TestCase):
                     self.assertIn(f"/{role}.ipxe", request(f"/register/{identity}/{role}"))
                     self.assertIn(f"/{role}.ipxe", request("/lookup/" + identity))
                 request(f"/lookup/{mac}/Delta/GAMMA-002", 403)
-                request("/lookup/52:54:00:42:00:09/Gamma/GAMMA-002", 403)
+                request(f"/lookup/{mac}/Gamma/WRONG", 403)
                 request(f"/register/{mac}/Gamma/GAMMA-002/delta", 403)
-                registry.maintenance(server.db, mac)
+                server.registry.maintenance(mac)
                 self.assertIn("/maintenance.ipxe", request(f"/register/{mac}/Gamma/GAMMA-002/gamma"))
                 self.assertIn("/maintenance.ipxe", request(f"/lookup/{mac}/Gamma/GAMMA-002"))
                 self.assertIn("/delta.ipxe", request("/lookup/52:54:00:42:00:03/Delta/DELTA-003"))
-                fresh = Path(folder) / "fresh.db"
-                registry.initialize(fresh)
-                self.assertEqual(registry.dispatch(fresh, clients, mac, *clients[mac]), "default")
+                server.registry = registry.Registry()
+                request(f"/register/{mac}/Unknown/TEST/unknown", 403)
+                self.assertIn("/default.ipxe", request(f"/lookup/{mac}/Gamma/GAMMA-002"))
+                self.assertIn("/delta.ipxe", request(f"/register/{mac}/Delta/TEST/delta"))
             finally:
                 server.shutdown()
                 worker.join()

@@ -1,6 +1,7 @@
 /labs/LAB-*/build/
 /labs/LAB-*/.build-*/
 /labs/LAB-*/evidence/
+/evidence/
 /labs/LAB-*/firmware/
 /labs/LAB-*/optional/
 __pycache__/
