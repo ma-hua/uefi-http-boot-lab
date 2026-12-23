@@ -6,6 +6,7 @@ import yaml
 
 from declarations import CloneDisk, InstalledDisk, Lab
 from network import dhcp_config
+from qemu import command
 from resolve import resolve
 from schema import Loader, bind
 
@@ -107,6 +108,13 @@ class DeclarationTests(unittest.TestCase):
         data["machines"]["C2"]["bootOrder"] = ["pxe"]
         with self.assertRaisesRegex(ValueError, "C2"):
             resolve(bind(Lab, data))
+
+    def test_bios_uses_serial_console(self):
+        cfg = resolve(bind(Lab, declaration("LAB-05"))).spec
+        bios = command(cfg, "C2", None, None)
+        self.assertIn("name=etc/sercon-port,file=build/sercon-port.bin", bios)
+        uefi = command(cfg, "C1", None, "vars.fd")
+        self.assertNotIn("-fw_cfg", uefi)
 
     def test_dhcp_policy_is_exclusive(self):
         data = declaration("LAB-05")

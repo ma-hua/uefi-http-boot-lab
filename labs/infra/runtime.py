@@ -44,12 +44,8 @@ def serve(lab: ResolvedLab, args):
                 dns.append("--tftp-root=" + str(Path("build/www").resolve()))
             launch("dhcp", dns)
         http_args = [str(lab.network.interface.ip), host, str(net.httpPort)]
-        if cfg.registration:
-            (session / "registry").mkdir(mode=0o700)
-            shutil.chown(session / "registry", user=host)
-            launch("http", ["python3", "-Bu", registry.__file__, *http_args, str(session)])
-        else:
-            launch("http", ["python3", "-Bu", network.__file__, *http_args])
+        module = registry if cfg.registration else network
+        launch("http", ["python3", "-Bu", module.__file__, *http_args])
         launch("capture", ["tcpdump", "-Z", "root", "-U", "-ni", bridge, "-s0", "-w", session / "boot.pcap"])
         time.sleep(1)
         require(all(p.poll() is None for p in services), f"请查看 {session} 的服务日志")
@@ -91,9 +87,10 @@ def active_session():
 
 def maintenance(lab: ResolvedLab, mac: str):
     require(lab.spec.registration, "本实验没有注册服务")
-    state, session = active_session()
-    subprocess.run(["runuser", "-u", lab.spec.hostUser, "--", "python3", "-B", registry.__file__,
-                    "maintenance", session / "registry", mac], check=True)
+    state, _ = active_session()
+    subprocess.run(["nsenter", "-t", str(state["pid"]), "-n", "runuser", "-u", lab.spec.hostUser,
+                    "--", "python3", "-B", registry.__file__, "maintenance",
+                    str(lab.network.interface.ip), str(lab.spec.network.httpPort), mac], check=True)
     print("DHCP PID", state["dhcpPid"])
 
 

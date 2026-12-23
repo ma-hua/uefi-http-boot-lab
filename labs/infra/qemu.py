@@ -26,7 +26,8 @@ def command(cfg: Lab, name, disk, var, setup=False, headless=False):
             args += ["-S"]
     nic_options = "romfile="
     if m.bios:
-        args += ["-bios", m.bios.image, "-boot", "order=n"]
+        args += ["-bios", m.bios.image, "-boot", "order=n",
+                 "-fw_cfg", "name=etc/sercon-port,file=build/sercon-port.bin"]
         # 固定版本的 virtio iPXE ROM 对应现代 PCI 设备 ID 1af4:1041。
         nic_options += str(Path(m.bios.rom).resolve()) + ",disable-legacy=on"
     else:

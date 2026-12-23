@@ -1,15 +1,16 @@
-"""LAB-05 的内存注册表。管理套接字仅位于当前会话的私有目录。"""
+"""LAB-05：同一个 HTTP 服务提供静态下载、查询、注册和本机维护。"""
 from functools import partial
+from http.client import HTTPConnection
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import os
 from pathlib import Path
 import re
-import socket
-from socketserver import StreamRequestHandler, UnixStreamServer
 import sys
-from threading import Lock, Thread
+from threading import Lock
 
 from schema import require
+
+MAC = re.compile(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}", re.IGNORECASE)
 
 
 class Registry:
@@ -19,7 +20,7 @@ class Registry:
 
     def dispatch(self, mac, product, serial, role=None):
         mac = mac.lower()
-        require(re.fullmatch(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}", mac), "invalid MAC")
+        require(MAC.fullmatch(mac), "invalid MAC")
         require(product in ("Gamma", "Delta"), "unknown product")
         require(re.fullmatch(r"[A-Za-z0-9_-]+", serial), "invalid serial")
         require(role is None or role == product.lower(), "conflicting role")
@@ -40,17 +41,27 @@ class Registry:
             self.rows[mac.lower()] = (*row[:2], "maintenance")
 
 
-class Control(StreamRequestHandler):
-    def handle(self):
-        self.request.settimeout(3)
-        try:
-            self.server.registry.maintenance(self.rfile.readline(64).decode().strip())
-            self.wfile.write(b"OK")
-        except ValueError as exc:
-            self.wfile.write(str(exc).encode())
-
-
 class Handler(SimpleHTTPRequestHandler):
+    def do_POST(self):
+        if not self.path.startswith("/maintenance/"):
+            self.send_error(404)
+            return
+        # 只有实验网络命名空间内从服务自身地址发出的请求可以改派。
+        if self.client_address[0] != self.server.server_address[0]:
+            self.send_error(403)
+            return
+        mac = self.path.removeprefix("/maintenance/")
+        if not MAC.fullmatch(mac):
+            self.send_error(400, "invalid MAC")
+            return
+        try:
+            self.server.registry.maintenance(mac)
+        except ValueError as exc:
+            self.send_error(404, "not registered", str(exc))
+            return
+        self.send_response(204)
+        self.end_headers()
+
     def do_GET(self):
         parts = self.path.split("/")
         if parts[1] not in ("lookup", "register"):
@@ -71,7 +82,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(data)
 
 
-def serve(address, user, port, session):
+def serve(address, user, port):
     import pwd
     account = pwd.getpwnam(user)
     handler = partial(Handler, directory=str(Path("build/www").resolve()))
@@ -79,26 +90,27 @@ def serve(address, user, port, session):
         os.setgroups([])
         os.setgid(account.pw_gid)
         os.setuid(account.pw_uid)
-        # 相对路径避免长会话路径超过 Unix socket 限制。
-        os.chdir(Path(session) / "registry")
         server.host = address if int(port) == 80 else f"{address}:{port}"
-        with UnixStreamServer("control.sock", Control) as control:
-            server.registry = control.registry = Registry()
-            Thread(target=control.serve_forever, daemon=True).start()
-            print("HTTP registry ready", server.server_address)
-            server.serve_forever()
+        server.registry = Registry()
+        print("HTTP registry ready", server.server_address)
+        server.serve_forever()
 
 
 if __name__ == "__main__":
     if sys.argv[1] == "maintenance":
-        os.chdir(sys.argv[2])
-        with socket.socket(socket.AF_UNIX) as client:
-            client.settimeout(3)
-            client.connect("control.sock")
-            client.sendall((sys.argv[3] + "\n").encode())
-            result = client.makefile("rb").read().decode()
-            if result != "OK":
-                sys.exit(result or "管理接口未响应")
-            print("MAINTENANCE", sys.argv[3])
+        address, port, mac = sys.argv[2:]
+        if not MAC.fullmatch(mac):
+            sys.exit("MAC 格式错误")
+        client = HTTPConnection(address, int(port), timeout=3)
+        try:
+            client.request("POST", f"/maintenance/{mac}")
+            response = client.getresponse()
+            if response.status == 404:
+                sys.exit("MAC 尚未注册")
+            if response.status != 204:
+                sys.exit(f"改派失败：HTTP {response.status} {response.reason}")
+            print("MAINTENANCE", mac)
+        finally:
+            client.close()
     else:
         serve(*sys.argv[1:])

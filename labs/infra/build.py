@@ -62,6 +62,8 @@ def build(cfg: ResolvedLab):
     with TemporaryDirectory(dir=".", prefix=".build-") as stage, TemporaryDirectory() as scratch:
         folder = Path(stage) / "new"
         (folder / "vars").mkdir(parents=True)
+        if any(machine.bios for machine in cfg.spec.machines.values()):
+            (folder / "sercon-port.bin").write_bytes((0x3F8).to_bytes(2, "little"))
         publish(cfg, folder / "www", Path(scratch))
         if cfg.spec.storage:
             disks(cfg.spec.storage, cfg.disks, folder / "disks", Path(scratch))

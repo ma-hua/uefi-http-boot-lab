@@ -90,10 +90,10 @@ class LabTests(unittest.TestCase):
             worker = Thread(target=server.serve_forever)
             worker.start()
 
-            def request(path, status=200):
-                conn = HTTPConnection(*server.server_address, timeout=3)
+            def request(path, status=200, method="GET", source="127.0.0.1"):
+                conn = HTTPConnection(*server.server_address, timeout=3, source_address=(source, 0))
                 try:
-                    conn.request("GET", path)
+                    conn.request(method, path)
                     response = conn.getresponse()
                     self.assertEqual(response.status, status)
                     return response.read().decode()
@@ -101,8 +101,9 @@ class LabTests(unittest.TestCase):
                     conn.close()
 
             try:
-                with self.assertRaises(ValueError):
-                    server.registry.maintenance(mac)
+                maintenance = f"/maintenance/{mac}"
+                request(maintenance, 404, "POST")
+                request("/maintenance/invalid", 400, "POST")
                 for address, (product, serial) in clients.items():
                     identity = f"{address}/{product}/{serial}"
                     role = product.lower()
@@ -112,7 +113,9 @@ class LabTests(unittest.TestCase):
                 request(f"/lookup/{mac}/Delta/GAMMA-002", 403)
                 request(f"/lookup/{mac}/Gamma/WRONG", 403)
                 request(f"/register/{mac}/Gamma/GAMMA-002/delta", 403)
-                server.registry.maintenance(mac)
+                request(maintenance, 403, "POST", "127.0.0.2")
+                self.assertIn("/gamma.ipxe", request(f"/lookup/{mac}/Gamma/GAMMA-002"))
+                request(maintenance, 204, "POST")
                 self.assertIn("/maintenance.ipxe", request(f"/register/{mac}/Gamma/GAMMA-002/gamma"))
                 self.assertIn("/maintenance.ipxe", request(f"/lookup/{mac}/Gamma/GAMMA-002"))
                 self.assertIn("/delta.ipxe", request("/lookup/52:54:00:42:00:03/Delta/DELTA-003"))

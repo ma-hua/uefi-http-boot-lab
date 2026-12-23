@@ -10,7 +10,7 @@
 2. `resolve.py` 的 `resolve()` 检查跨资源引用。`bootRules` 选择按请求能力分派的策略，C3 先通过 TFTP 获取 `snponly.efi`，进入 iPXE 后再通过 HTTP 获取 `entry.ipxe`。这一步不访问磁盘或启动进程。
 3. `model.py` 的 `load_lab()` 串起读取、绑定、解析和文件摘要检查。新代码使用它返回的 `ResolvedLab`。旧的 `load()` 仍返回可修改的字典，供现有调用者使用。
 4. `plan.py` 展示计划，`build.py` 编排构建。`publish.py` 复制加载器并渲染脚本，`firmware.py` 写入并读回 C3 的 OVMF 变量。C2 通过 SeaBIOS 加载网卡 ROM，不生成 OVMF 变量。需要磁盘的实验由 `storage.py` 制作样本。
-5. `lab.py` 处理命令行、权限和锁。`runtime.py` 管理会话与进程，`network.py` 配置网桥、TAP、dnsmasq 和静态 HTTP 服务，`qemu.py` 为计划与启动生成相同的虚拟机参数。LAB-05 使用 `registry.py` 提供 HTTP 和内存注册。维护操作只修改当前会话里的注册记录。
+5. `lab.py` 处理命令行、权限和锁。`runtime.py` 管理会话与进程，`network.py` 配置网桥、TAP、dnsmasq 和静态 HTTP 服务，`qemu.py` 为计划与启动生成相同的虚拟机参数。LAB-05 的 `registry.py` 在同一 HTTP 服务中提供静态下载和内存注册。`maintenance --mac` 进入会话网络命名空间，向同一地址和端口发送 `POST /maintenance/MAC`。只接受来自服务自身地址的改派请求，改派只影响当前会话中的已登记设备。
 
 ## 扩展规则
 

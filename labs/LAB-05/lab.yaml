@@ -1,12 +1,12 @@
 lab: LAB-05
-hostUser: labuser
+hostUser: mahua
 registration: memory
 platform:
   machine: q35
   accelerator: kvm
   cpu: host
   video: VGA
-  display: gtk
+  display: none
   serial: mon:stdio
   firmware:
     code: firmware/OVMF_CODE_4M.fd
