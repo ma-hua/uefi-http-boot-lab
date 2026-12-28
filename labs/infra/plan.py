@@ -2,7 +2,7 @@
 from dataclasses import astuple
 import shlex
 
-from declarations import BlankDisk, CapabilityDhcp
+from declarations import BlankDisk, CapabilityDhcp, Ovmf
 from network import dhcp_config
 from qemu import command
 from resolve import ResolvedLab
@@ -10,7 +10,7 @@ from resolve import ResolvedLab
 
 def plan(lab: ResolvedLab, args):
     cfg = lab.spec
-    net, p = cfg.network, cfg.platform
+    net = cfg.network
     dhcp = net.dhcp
     print(f"{cfg.lab}  |  {len(cfg.machines)} 台虚拟机  |  QEMU 用户 {cfg.hostUser}")
     print(f"S  独立网络命名空间 · {net.bridge} {net.address} · HTTP http://{lab.network.endpoint}/")
@@ -22,14 +22,24 @@ def plan(lab: ResolvedLab, args):
         print("DHCP", " – ".join(dhcp.pool), dhcp.lease, dispatch)
     else:
         print("DHCP 关闭，若没有手动设置 IP，固件的 DHCP 请求不会得到应答")
-    print("OVMF", p.firmware.code, "＋", p.firmware.template)
     for name, m in cfg.machines.items():
         if args.machine and name != args.machine:
             continue
         order, disk = lab.selection(name, args.boot, args.disk)
+        p = cfg.platform_for(name)
+        fw = m.firmware
         nic = m.nic
         print(f"\n{name}  {p.machine}/{p.accelerator}  CPU {p.cpu} × {m.vcpus}  {m.memoryMiB} MiB")
+        print(f"  {p.video}/{p.display}  serial={p.serial}  defaultDevices={p.defaultDevices}  reboot={p.reboot}")
+        if isinstance(fw, Ovmf):
+            print("  OVMF", fw.code, "＋", fw.template, "setup=" + fw.setup)
+        else:
+            port = hex(fw.serialPort) if fw.serialPort is not None else "关闭"
+            timeout = f" {fw.menuTimeoutMs} ms" if fw.menuTimeoutMs is not None else ""
+            print(f"  SeaBIOS {fw.image}  {' → '.join(fw.bootDevices)}  menu={fw.menu}{timeout}  sercon={port}")
         print(f"  {nic.model}  PCI {nic.pciSlot}  {nic.mac}  {nic.ipv4}  {nic.tap} → {net.bridge}")
+        legacy = "default" if nic.disableLegacy is None else nic.disableLegacy
+        print(f"  ROM={nic.rom or '禁用'}  disableLegacy={legacy}")
         if m.smbios:
             print("  SMBIOS", *astuple(m.smbios))
         for mode in order:
@@ -48,7 +58,7 @@ def plan(lab: ResolvedLab, args):
             print(f"  {disk}.img  {s.sizeMiB} MiB 独立快照 ← {parent} ({state}){flag}")
         else:
             print("  无盘")
-        if not m.bios:
+        if isinstance(fw, Ovmf):
             print(f"  固件变量 ← build/vars/{name}-{order[0]}.fd")
         if args.commands:
             print(" ", shlex.join(command(cfg, name, disk, "<session>/vars.fd")))

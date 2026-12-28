@@ -185,18 +185,21 @@ GET  /register/MAC/产品/序列号/角色  首次写入；重复登记不覆盖
 POST /maintenance/MAC               仅本机改派已登记设备，成功返回 HTTP 204</pre>
 <p>以 C2 为例，预测每一步之后再启动它会取得哪个脚本：</p>
 <pre>首次查询    无记录                              → default.ipxe
-首次注册    52:54:00:42:00:02 → Gamma, GAMMA-002, gamma
-在线改派    52:54:00:42:00:02 → Gamma, GAMMA-002, maintenance
+首次注册    52:54:00:42:00:02 → Gamma, GAMMA-002, gamma.ipxe
+在线改派    52:54:00:42:00:02 → Gamma, GAMMA-002, maintenance.ipxe
 重启服务    无记录                              → default.ipxe</pre>
-<p>实验要验证的是：保持 DHCP 规则、启动入口和设备身份不变，只改表中一个角色，C2 下次启动的结果就会变化，C3 不受影响。</p>
+<p>实验要验证的是：保持 DHCP 规则、启动入口和设备身份不变，只改表中一个脚本，C2 下次启动的结果就会变化，C3 不受影响。</p>
+<p>产品、角色和脚本路径由 <a href="lab.yaml">lab.yaml</a> 的 <code>registration</code> 声明。构建器用同一份映射展开<a href="config/default.ipxe">注册模板</a>，服务端按该映射检查注册。可查看<a href="build/www/default.ipxe">构建后的脚本</a>。</p>
 <h2>02　准备资源</h2>
-<p>从仓库根目录操作。按 <a href="../../QuickStart.md">Quick Start</a> 准备 Ubuntu 22.04 x86-64、KVM、TUN/TAP、kvm 组、WSLg 或图形桌面，导入指定版本 OVMF。把 <a href="lab.yaml">hostUser</a> 改为本机普通用户名。仅运行服务和客户机、切换配置时用 sudo。</p>
+<p>从仓库根目录操作。按 <a href="../../QuickStart.md">Quick Start</a> 准备 Ubuntu 22.04 x86-64、KVM、TUN/TAP、kvm 组、WSLg 或图形桌面，导入指定版本 OVMF。在<a href="../defaults.yaml">公共配置</a>设置本机普通用户名，或在<a href="lab.yaml">实验声明</a>中覆盖 <code>hostUser</code>。仅运行服务和客户机、切换配置时用 sudo。</p>
 <pre>sudo apt install seabios ipxe-qemu ipxe qemu-system-gui
+bash labs/LAB-05/lab.sh plan --resolved
 bash labs/LAB-05/prepare.sh
 bash labs/LAB-05/lab.sh plan --commands
 bash labs/LAB-05/lab.sh build
 bash labs/LAB-05/lab.sh check</pre>
 <p><a href="prepare.sh">导入脚本</a>按 SHA-256 检查 SeaBIOS 1.15.0-1、Ubuntu iPXE / ipxe-qemu 1.21.1+git-20220113.fbbdc3926-0ubuntu1。也可向脚本传入从 ipxe 软件包解出的 snponly.efi 路径。若摘要不符，核对包版本与已有副本，不要跳过校验。检查 plan：只有 C1、C3 有 pflash；只有 C2 有网卡 ROM。</p>
+<p>C2 的 <code>firmware.bootDevices: [network]</code> 生成 <code>-boot order=n</code>。<code>menu: firmware-default</code> 不设置菜单开关或等待时间。<code>serialPort: 0x3F8</code> 选择 COM1。网卡 ROM 和 <code>disableLegacy</code> 单独在 <code>nic</code> 中声明。C1、C3 使用 OVMF 变量而非 SeaBIOS 设备顺序。</p>
 <h2 id="start">03　四个终端，首次启动</h2>
 <b>S · 单独保留这个窗口，等 READY 后记下会话路径</b>
 <pre>sudo bash labs/LAB-05/lab.sh server</pre>

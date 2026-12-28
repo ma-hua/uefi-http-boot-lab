@@ -35,6 +35,9 @@ class LabTests(unittest.TestCase):
             with self.subTest(lab=path.name):
                 cfg = self.open_lab(path.name)
                 build.check(cfg, readback=True)
+                preview = subprocess.check_output(["bash", "lab.sh", "plan", "--resolved"])
+                self.assertEqual(preview, Path("build/resolved.yaml").read_bytes())
+                self.assertEqual(yaml.safe_load(preview), cfg)
                 for name, m in cfg["machines"].items():
                     args = lab.qemu(cfg, name, m["disk"], "vars.fd")
                     self.assertIn("mac=" + m["nic"]["mac"], " ".join(args))
@@ -73,10 +76,12 @@ class LabTests(unittest.TestCase):
             model.validate(mixed)
         bios = " ".join(lab.qemu(cfg, "C2", None, None))
         self.assertNotIn("pflash", bios)
-        self.assertIn("-boot order=n", bios)
+        self.assertIn("-boot order=n ", bios)
+        self.assertEqual(Path("build/vars/C2-sercon.bin").read_bytes(),
+                         cfg["machines"]["C2"]["firmware"]["serialPort"].to_bytes(2, "little"))
         self.assertIn("pxe-virtio.rom,disable-legacy=on", bios)
         self.assertIn("romfile=,", " ".join(lab.qemu(cfg, "C3", None, "vars.fd")))
-        self.assertEqual({path.name for path, _ in build.boot_images(cfg, Path("build"))},
+        self.assertEqual({path.name for path, _, _ in build.boot_images(cfg, Path("build"))},
                          {"C1-uri.fd", "C3-pxe.fd"})
 
     def test_registration(self):
@@ -84,8 +89,12 @@ class LabTests(unittest.TestCase):
         clients = {m["nic"]["mac"]: (m["smbios"]["product"], m["smbios"]["serial"])
                    for m in cfg["machines"].values() if "smbios" in m}
         mac = cfg["machines"]["C2"]["nic"]["mac"]
+        policy = model.resolved(cfg).spec.registration
+        rendered = (Path("build/www") / policy.initialScript).read_text()
+        for product, assignment in policy.products.items():
+            self.assertIn(f"iseq ${{product}} {product} && set role {assignment.role} && goto register", rendered)
         with ThreadingHTTPServer(("127.0.0.1", 0), registry.Handler) as server:
-            server.registry = registry.Registry()
+            server.registry = registry.Registry(policy)
             server.host = model.endpoint(cfg)
             worker = Thread(target=server.serve_forever)
             worker.start()
@@ -119,7 +128,7 @@ class LabTests(unittest.TestCase):
                 self.assertIn("/maintenance.ipxe", request(f"/register/{mac}/Gamma/GAMMA-002/gamma"))
                 self.assertIn("/maintenance.ipxe", request(f"/lookup/{mac}/Gamma/GAMMA-002"))
                 self.assertIn("/delta.ipxe", request("/lookup/52:54:00:42:00:03/Delta/DELTA-003"))
-                server.registry = registry.Registry()
+                server.registry = registry.Registry(policy)
                 request(f"/register/{mac}/Unknown/TEST/unknown", 403)
                 self.assertIn("/default.ipxe", request(f"/lookup/{mac}/Gamma/GAMMA-002"))
                 self.assertIn("/delta.ipxe", request(f"/register/{mac}/Delta/TEST/delta"))
@@ -138,10 +147,10 @@ class LabTests(unittest.TestCase):
             self.assertEqual(cfg["publish"][role + "/boot.efi"], {"grub": f"config/{role}.cfg"})
         self.assertNotEqual(model.digest("build/www/gamma/boot.efi"), model.digest("build/www/delta/boot.efi"))
         # 仅切换 C1 的 URI，其余机器和 DHCP 都应保持不变。
-        before = dict(build.boot_images(cfg, Path("build")))
+        before = {p: records for p, _, records in build.boot_images(cfg, Path("build"))}
         cfg["machines"]["C1"]["httpBootUrl"] = cfg["machines"]["C2"]["httpBootUrl"]
         model.validate(cfg)
-        after = dict(build.boot_images(cfg, Path("build")))
+        after = {p: records for p, _, records in build.boot_images(cfg, Path("build"))}
         self.assertEqual([p.name for p in before if before[p] != after[p]], ["C1-uri.fd"])
         self.assertEqual(model.dhcp_config(cfg), dhcp)
 

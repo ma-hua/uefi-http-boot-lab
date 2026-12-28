@@ -73,7 +73,7 @@ dpkg-deb -x ovmf_2024.02-2ubuntu0.10_all.deb /tmp/uefi-lab-ovmf
 bash labs/import-firmware.sh /tmp/uefi-lab-ovmf/usr/share/OVMF
 ```
 
-The import script checks both firmware files against the SHA-256 values in each lab's `lab.yaml` and does not overwrite existing copies. If a check fails, verify the package version and any existing local firmware rather than bypassing the check.
+The import script checks the firmware against the effective SHA-256 values from [defaults.yaml](labs/defaults.yaml) and the lab's overrides. It does not overwrite existing copies. If a check fails, verify the package version and any existing local firmware rather than bypassing the check.
 
 ## 5. Set the local Ubuntu username
 
@@ -83,19 +83,20 @@ Find your ordinary Linux username:
 id -un
 ```
 
-Before running a lab, edit its `lab.yaml` and replace the `hostUser: labuser` placeholder with that username. Do not use `root`. For example, edit `labs/LAB-04B/lab.yaml` before running LAB-04B. Keep this host-specific change local.
+Set `hostUser` in `labs/defaults.yaml` to that username, or add a top-level `hostUser` to an individual lab's `lab.yaml`. Do not use `root`. Keep this host-specific change local. Changing shared defaults requires rebuilding each lab you want to run.
 
 ## 6. Build and verify LAB-04B
 
 Run these commands as your ordinary Ubuntu user from the repository root:
 
 ```bash
+bash labs/LAB-04B/lab.sh plan --resolved
 bash labs/LAB-04B/lab.sh plan --commands
 bash labs/LAB-04B/lab.sh build
 bash labs/LAB-04B/lab.sh check
 ```
 
-`plan` previews the configuration and generated command lines. `build` creates the EFI files, firmware variables, DHCP configuration, and sample disks. `check` verifies the build manifest, inputs, tools, and firmware variables. Successful build and check commands report `BUILD OK` and `CHECK OK`.
+`plan --resolved` prints the merged YAML even before firmware import. `plan --commands` previews the generated commands. `build` saves `build/resolved.yaml` and creates the EFI files, firmware variables, DHCP configuration, and sample disks. `check` verifies the build manifest, inputs, tools, and firmware variables. Successful build and check commands report `BUILD OK` and `CHECK OK`.
 
 The expected tool versions are recorded in [toolchain.lock](labs/infra/toolchain.lock). The build may report version differences if your Ubuntu package versions differ from the tested baseline.
 
@@ -107,9 +108,10 @@ LAB-04B defaults to `display: none`, so QEMU runs without a graphics window. To 
 sudo apt install qemu-system-gui
 ```
 
-In `labs/LAB-04B/lab.yaml`, change `platform.display` from `none` to `gtk` before building:
+In `labs/LAB-04B/lab.yaml`, add this top-level override before building:
 
 ```yaml
+platform:
   display: gtk
 ```
 

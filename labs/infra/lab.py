@@ -9,7 +9,7 @@ from typing import get_args
 import yaml
 
 import build
-from model import load_lab, resolved
+from model import declaration, resolved, resolved_yaml, verify_sources
 from declarations import BootMode
 from plan import plan
 from qemu import command
@@ -28,6 +28,7 @@ def main():
     parser.add_argument("--mac")
     parser.add_argument("--machine")
     parser.add_argument("--commands", action="store_true")
+    parser.add_argument("--resolved", action="store_true", help="plan：仅输出合并后的完整 YAML，无需导入固件")
     parser.add_argument("--boot", choices=get_args(BootMode))
     parser.add_argument("--disk")
     manual = parser.add_mutually_exclusive_group()
@@ -36,7 +37,15 @@ def main():
     parser.add_argument("--headless", action="store_true")
     parser.add_argument("--no-dhcp", action="store_true")
     args = parser.parse_args()
-    cfg = load_lab()
+    if args.resolved:
+        options = (args.commands, args.machine, args.boot, args.disk, args.mac,
+                   args.setup, args.resume, args.headless, args.no_dhcp)
+        require(args.action == "plan" and not any(options), "请单独使用 plan --resolved")
+        data, _ = declaration()
+        print(resolved_yaml(data), end="")
+        return
+    data, cfg = declaration()
+    verify_sources(cfg)
     machines = cfg.spec.machines
     action = args.action
     require((action == "maintenance") == (args.mac is not None), "maintenance 需要且仅接受 --mac")
@@ -61,7 +70,7 @@ def main():
         if action in ("build", "inside", "check"):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if action == "build":
-            build.build(cfg)
+            build.build(cfg, resolved_yaml(data))
             print(cfg.spec.lab, "BUILD OK")
             return
         build.check(cfg, readback=action == "check")

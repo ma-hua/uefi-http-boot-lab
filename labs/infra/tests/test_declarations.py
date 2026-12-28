@@ -1,12 +1,16 @@
 """在 labs/infra 中运行 python3 -B -m unittest discover -s tests。无需构建或 root。"""
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
 import yaml
 
 from declarations import CloneDisk, InstalledDisk, Lab
+from model import expand, read_yaml
 from network import dhcp_config
+from publish import render_ipxe
 from qemu import command
+from registry import Registry
 from resolve import resolve
 from schema import Loader, bind
 
@@ -14,10 +18,52 @@ LABS = Path(__file__).resolve().parents[2]
 
 
 def declaration(name):
-    return yaml.load((LABS / name / "lab.yaml").read_text(encoding="utf-8"), Loader=Loader)
+    return read_yaml(LABS / name / "lab.yaml")
 
 
 class DeclarationTests(unittest.TestCase):
+    def test_inheritance_and_explicit_overrides(self):
+        defaults = yaml.load((LABS / "defaults.yaml").read_text(), Loader=Loader)
+        local = yaml.load((LABS / "LAB-04B" / "lab.yaml").read_text(), Loader=Loader)
+        local["platform"] = {"reboot": True}
+        local["network"]["dhcp"]["pool"] = ["192.0.2.40", "192.0.2.50"]
+        local["machines"]["C2"].update(memoryMiB=2048, disk=None, platform={"reboot": False})
+        data = expand(defaults, local)
+        lab = resolve(bind(Lab, data))
+        self.assertEqual(lab.network.spec.dhcp.pool, ["192.0.2.40", "192.0.2.50"])
+        self.assertEqual(lab.spec.machines["C1"].memoryMiB, 1024)
+        self.assertEqual(lab.spec.machines["C2"].memoryMiB, 2048)
+        self.assertEqual(lab.spec.machines["C1"].disk, "recovery")
+        self.assertIsNone(lab.spec.machines["C2"].disk)
+        self.assertTrue(lab.spec.platform_for("C1").reboot)
+        self.assertFalse(lab.spec.platform_for("C2").reboot)
+        data["machines"]["C2"]["firmware"]["setup"] = "ui-app"
+        self.assertEqual(data["machines"]["C1"]["firmware"]["setup"], "paused-monitor")
+        self.assertEqual(defaults["machineDefaults"]["firmware"]["setup"], "paused-serial")
+
+    def test_firmware_switch_drops_old_fields_and_unreferenced_pins(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "defaults.yaml").write_bytes((LABS / "defaults.yaml").read_bytes())
+            path = root / "lab" / "lab.yaml"
+            path.parent.mkdir()
+            local = yaml.load((LABS / "LAB-05" / "lab.yaml").read_text(), Loader=Loader)
+            local["machines"] = {"C2": local["machines"]["C2"]}
+            path.write_text(yaml.safe_dump(local))
+            data = read_yaml(path)
+            self.assertEqual(data["machines"]["C2"]["firmware"], local["machines"]["C2"]["firmware"])
+            self.assertEqual(data["sha256"], local["sha256"])
+            local["sha256"]["firmware/unused.bin"] = "a" * 64
+            path.write_text(yaml.safe_dump(local))
+            with self.assertRaisesRegex(ValueError, "sha256"):
+                read_yaml(path)
+
+    def test_unknown_machine_default_rejected(self):
+        data = declaration("LAB-03")
+        data["machineDefaults"] = {"memoryMib": 1024}
+        with self.assertRaisesRegex(ValueError, "memoryMib"):
+            bind(Lab, expand({}, data))
+
     def test_strict_scalar_and_path(self):
         data = declaration("LAB-02")
         for bad in (True, "512", 0, 2**31, None):
@@ -109,12 +155,60 @@ class DeclarationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "C2"):
             resolve(bind(Lab, data))
 
-    def test_bios_uses_serial_console(self):
-        cfg = resolve(bind(Lab, declaration("LAB-05"))).spec
+    def test_bios_options_are_independent(self):
+        data = declaration("LAB-05")
+        cfg = resolve(bind(Lab, data)).spec
         bios = command(cfg, "C2", None, None)
-        self.assertIn("name=etc/sercon-port,file=build/sercon-port.bin", bios)
+        self.assertIn("name=etc/sercon-port,file=build/vars/C2-sercon.bin", bios)
+        self.assertEqual(bios[bios.index("-boot") + 1], "order=n")
         uefi = command(cfg, "C1", None, "vars.fd")
-        self.assertNotIn("-fw_cfg", uefi)
+        machine = data["machines"]["C2"]
+        machine["firmware"].update(serialPort=None, menu="enabled", menuTimeoutMs=5000,
+                                   bootDevices=["disk", "network"])
+        machine["nic"]["disableLegacy"] = False
+        machine["platform"] = {"reboot": True, "accelerator": "tcg", "cpu": "max"}
+        cfg = resolve(bind(Lab, data)).spec
+        changed = command(cfg, "C2", None, None)
+        self.assertIn("order=cn,menu=on,splash-time=5000", changed)
+        self.assertIn("q35,accel=tcg", changed)
+        self.assertIn("disable-legacy=off", " ".join(changed))
+        self.assertNotIn("-fw_cfg", changed)
+        self.assertNotIn("-no-reboot", changed)
+        self.assertEqual(command(cfg, "C1", None, "vars.fd"), uefi)
+
+    def test_bios_rejects_ignored_timeout(self):
+        data = declaration("LAB-05")
+        data["machines"]["C2"]["firmware"]["menuTimeoutMs"] = 5000
+        with self.assertRaisesRegex(ValueError, "menuTimeoutMs"):
+            resolve(bind(Lab, data))
+
+    def test_registration_uses_declared_products_and_paths(self):
+        data = declaration("LAB-05")
+        client = data["machines"]["C2"]
+        client["smbios"]["product"] = "Omega"
+        with self.assertRaisesRegex(ValueError, "Omega"):
+            resolve(bind(Lab, data))
+        policy = data["registration"]
+        del policy["products"]["Gamma"]
+        policy["products"]["Omega"] = {"role": "worker", "script": "new/os.ipxe"}
+        policy["initialScript"] = "first.ipxe"
+        policy["maintenanceScript"] = "repair.ipxe"
+        for old, new in (("gamma.ipxe", "new/os.ipxe"), ("default.ipxe", "first.ipxe"),
+                         ("maintenance.ipxe", "repair.ipxe")):
+            data["publish"][new] = data["publish"].pop(old)
+        lab = resolve(bind(Lab, data))
+        template = LABS / "LAB-05" / lab.assets["first.ipxe"].source
+        rendered = render_ipxe(lab, template.read_text())
+        self.assertIn("Omega && set role worker", rendered)
+        self.assertNotIn("Gamma", rendered)
+        registry = Registry(lab.spec.registration)
+        identity = (client["nic"]["mac"], "Omega", client["smbios"]["serial"])
+        self.assertEqual(registry.dispatch(*identity), "first.ipxe")
+        with self.assertRaisesRegex(ValueError, "conflicting role"):
+            registry.dispatch(*identity, "omega")
+        self.assertEqual(registry.dispatch(*identity, "worker"), "new/os.ipxe")
+        registry.maintenance(identity[0])
+        self.assertEqual(registry.dispatch(*identity), "repair.ipxe")
 
     def test_dhcp_policy_is_exclusive(self):
         data = declaration("LAB-05")

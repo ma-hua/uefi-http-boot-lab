@@ -8,7 +8,8 @@ from tempfile import TemporaryDirectory
 import yaml
 
 import firmware
-from model import digest, resolved
+from declarations import SeaBios
+from model import DEFAULTS, digest, resolved
 from network import dhcp_config
 from publish import publish
 from resolve import ResolvedLab
@@ -18,9 +19,10 @@ from storage import MIB, disks
 OUT = Path("build")
 
 
-def inputs():
-    paths = [Path("lab.yaml"), Path("lab.sh"), Path("../infra/toolchain.lock"), *Path("../infra").glob("*.py")]
-    for folder in ("src", "config", "firmware", "optional"):
+def inputs(cfg: ResolvedLab):
+    paths = [DEFAULTS, Path("lab.yaml"), Path("lab.sh"), Path("../infra/toolchain.lock"),
+             *Path("../infra").glob("*.py"), *map(Path, cfg.spec.sha256)]
+    for folder in ("src", "config"):
         paths.extend(p for p in Path(folder).rglob("*") if p.is_file())
     return {str(p): digest(p) for p in sorted(paths)}
 
@@ -48,30 +50,33 @@ def toolchain(cfg: ResolvedLab):
 def boot_images(cfg, folder):
     cfg = resolved(cfg)
     for name, machine in cfg.spec.machines.items():
-        if machine.bios:
+        if isinstance(machine.firmware, SeaBios):
             continue
         for first in machine.bootOrder:
             path = folder / "vars" / f"{name}-{first}.fd"
-            yield path, firmware.records(cfg.spec.lab, machine, first)
+            yield path, machine.firmware.template, firmware.records(cfg.spec.lab, machine, first)
 
 
-def build(cfg: ResolvedLab):
-    before = inputs()
+def build(cfg: ResolvedLab, effective_yaml: str):
+    before = inputs(cfg)
     versions = toolchain(cfg)
     require(not OUT.is_symlink() and OUT.resolve().parent == Path.cwd(), "build 目录越界")
     with TemporaryDirectory(dir=".", prefix=".build-") as stage, TemporaryDirectory() as scratch:
         folder = Path(stage) / "new"
         (folder / "vars").mkdir(parents=True)
-        if any(machine.bios for machine in cfg.spec.machines.values()):
-            (folder / "sercon-port.bin").write_bytes((0x3F8).to_bytes(2, "little"))
+        (folder / "resolved.yaml").write_text(effective_yaml, encoding="utf-8")
+        for name, machine in cfg.spec.machines.items():
+            fw = machine.firmware
+            if isinstance(fw, SeaBios) and fw.serialPort is not None:
+                (folder / firmware.serial_file(name)).write_bytes(fw.serialPort.to_bytes(2, "little"))
         publish(cfg, folder / "www", Path(scratch))
         if cfg.spec.storage:
             disks(cfg.spec.storage, cfg.disks, folder / "disks", Path(scratch))
-        for path, records in boot_images(cfg, folder):
-            firmware.write(cfg.spec.platform.firmware.template, path, records)
+        for path, template, records in boot_images(cfg, folder):
+            firmware.write(template, path, records)
         (folder / "dhcp.conf").write_text(dhcp_config(cfg))
         subprocess.run(["dnsmasq", "--test", "-C", folder / "dhcp.conf"], check=True)
-        require(before == inputs(), "构建期间输入发生变化，请重新构建")
+        require(before == inputs(cfg), "构建期间输入发生变化，请重新构建")
         manifest = dict(packages=versions, inputs=before, outputs=outputs(folder))
         (folder / "manifest.yaml").write_text(yaml.safe_dump(manifest, sort_keys=False))
         old = Path(stage) / "previous"
@@ -90,11 +95,11 @@ def check(cfg, readback=False):
     path = OUT / "manifest.yaml"
     require(path.is_file(), "请先执行 bash lab.sh build")
     manifest = yaml.safe_load(path.read_text())
-    require(inputs() == manifest["inputs"], "声明、源码或资源已变化，请重新构建")
+    require(inputs(cfg) == manifest["inputs"], "声明、源码或资源已变化，请重新构建")
     require(toolchain(cfg) == manifest["packages"], "工具版本变化，请核对环境后重新构建")
     require(dhcp_config(cfg) == (OUT / "dhcp.conf").read_text(), "DHCP 配置与声明不符")
     require(outputs(OUT) == manifest["outputs"], "构建产物缺失、被修改或存在多余文件，请重新构建")
     if readback:
-        for image, records in boot_images(cfg, OUT):
+        for image, _, records in boot_images(cfg, OUT):
             firmware.verify(image, records)
             print("OVMF OK", image)

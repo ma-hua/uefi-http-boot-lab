@@ -4,6 +4,7 @@ import shutil
 import subprocess
 
 from resolve import ResolvedLab
+from schema import require
 
 
 def run(*args):
@@ -18,6 +19,21 @@ def compile_efi(source, dest):
         source, "-o", dest)
 
 
+def render_ipxe(lab: ResolvedLab, template: str) -> str:
+    lines = []
+    for line in template.replace("@SERVER@", lab.network.endpoint).splitlines(keepends=True):
+        if "@PRODUCT@" not in line and "@ROLE@" not in line:
+            lines.append(line)
+            continue
+        policy = lab.spec.registration
+        if policy is None:
+            raise ValueError("iPXE 产品模板需要 registration")
+        require("@PRODUCT@" in line and "@ROLE@" in line, "iPXE 产品模板需在同一行声明产品与角色")
+        for product, assignment in policy.products.items():
+            lines.append(line.replace("@PRODUCT@", product).replace("@ROLE@", assignment.role))
+    return "".join(lines)
+
+
 def publish(lab: ResolvedLab, www: Path, temp: Path):
     for name, asset in lab.assets.items():
         dest = www / name
@@ -27,7 +43,7 @@ def publish(lab: ResolvedLab, www: Path, temp: Path):
         elif asset.kind == "file":
             shutil.copyfile(asset.source, dest)
         elif asset.kind == "ipxe":
-            dest.write_text(asset.source.read_text().replace("@SERVER@", lab.network.endpoint))
+            dest.write_text(render_ipxe(lab, asset.source.read_text()))
         elif asset.requires_grub:
             rendered = temp / "rendered.cfg"
             rendered.write_text(asset.source.read_text().replace("@SERVER@", lab.network.endpoint))

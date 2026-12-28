@@ -13,6 +13,10 @@ from schema import bind, require
 GLOBAL = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
 
 
+def serial_file(name: str) -> Path:
+    return Path("vars") / f"{name}-sercon.bin"
+
+
 def node(kind, subtype, payload=b""):
     return struct.pack("<BBH", kind, subtype, len(payload) + 4) + payload
 

@@ -7,7 +7,7 @@ from typing import Literal
 from uuid import UUID
 
 from declarations import (BlankDisk, BootMode, CapabilityDhcp, CloneDisk, Efi, File, Grub, InstalledDisk,
-                          Lab, Machine, Network, PerMachineDhcp, Recipe, Storage)
+                          Lab, Machine, Network, Ovmf, PerMachineDhcp, Recipe, Registration, SeaBios, Storage)
 from schema import require
 
 
@@ -132,6 +132,7 @@ def resolve_network(net: Network) -> NetworkPlan:
 def check_policy(lab: Lab, assets: dict[str, Asset]):
     dhcp = lab.network.dhcp
     if isinstance(dhcp, PerMachineDhcp):
+        require(not lab.registration, "注册服务需要 DHCP bootRules")
         require(dhcp.bootFiles.keys() <= lab.machines.keys(), "DHCP 指向未知机器")
         return
     policy = dhcp.bootRules
@@ -139,8 +140,11 @@ def check_policy(lab: Lab, assets: dict[str, Asset]):
     require(policy.uefiX64Pxe.endswith(".efi") and loader and loader.kind == "file",
             f"缺少 UEFI 加载器 {policy.uefiX64Pxe}")
     scripts = [policy.ipxe]
-    if lab.registration:
-        scripts.extend(["default.ipxe", "gamma.ipxe", "delta.ipxe", "maintenance.ipxe"])
+    registration = lab.registration
+    if registration:
+        require(registration.products, "registration.products 不能为空")
+        scripts.extend([registration.initialScript, registration.maintenanceScript])
+        scripts.extend(item.script for item in registration.products.values())
     for name in scripts:
         require(name in assets and assets[name].kind == "ipxe", f"缺少 iPXE 脚本 {name}")
 
@@ -168,10 +172,11 @@ class ResolvedLab:
 
 
 def boot_entries(name: str, machine: Machine, net: NetworkPlan, assets: dict[str, Asset],
-                 registration: bool) -> dict[BootMode, BootEntry]:
+                 registration: Registration | None) -> dict[BootMode, BootEntry]:
     order = machine.bootOrder
     require(order and len(order) == len(set(order)), name + " 启动顺序错误")
-    require(order == ["ipxe"] if machine.bios else "ipxe" not in order, name + " 启动项与固件不匹配")
+    bios = isinstance(machine.firmware, SeaBios)
+    require(order == ["ipxe"] if bios else "ipxe" not in order, name + " 启动项与固件不匹配")
     require(("uri" in order) == (machine.httpBootUrl is not None), name + " 固件 URL 与启动项不对应")
     dhcp = net.spec.dhcp
     expected = set(order) - {"uri"}
@@ -180,8 +185,8 @@ def boot_entries(name: str, machine: Machine, net: NetworkPlan, assets: dict[str
         if expected and registration:
             identity = machine.smbios
             require(identity is not None, name + " 注册需要 SMBIOS")
-            for value in (identity.product, identity.serial):
-                require(re.fullmatch(r"[A-Za-z0-9_-]+", value), name + " 注册标识格式错误")
+            require(identity.product in registration.products, name + " 未声明的 SMBIOS 产品 " + identity.product)
+            require(re.fullmatch(r"[A-Za-z0-9_-]+", identity.serial), name + " 注册标识格式错误")
         files = {"pxe": dhcp.bootRules.uefiX64Pxe, "ipxe": dhcp.bootRules.ipxe}
     else:
         files = dhcp.bootFiles.get(name, {})
@@ -202,14 +207,12 @@ def boot_entries(name: str, machine: Machine, net: NetworkPlan, assets: dict[str
         if mode == "uri" or isinstance(dhcp, PerMachineDhcp):
             require(filename in assets and assets[filename].bootable,
                     f"{name} {mode} 的启动地址没有对应的 EFI 资源 {url}")
-        entries[mode] = BootEntry(None if machine.bios else number, url, filename)
+        entries[mode] = BootEntry(None if bios else number, url, filename)
     return entries
 
 
 def resolve(lab: Lab) -> ResolvedLab:
     require(lab.hostUser != "root", "客户机应由普通用户运行")
-    fw = lab.platform.firmware
-    require(fw.code != fw.template, "固件代码与变量模板不可相同")
     require(lab.publish and lab.machines, "publish 和 machines 不能为空")
     assets = {name: asset(name, recipe) for name, recipe in lab.publish.items()}
     disks = disk_images(lab.storage)
@@ -219,11 +222,24 @@ def resolve(lab: Lab) -> ResolvedLab:
     taps, macs = {lab.network.bridge, "lo"}, set()
     for name, machine in lab.machines.items():
         nic = machine.nic
+        platform = lab.platform_for(name)
+        require(platform.accelerator != "tcg" or platform.cpu != "host", name + " TCG 不能使用 host CPU")
+        require(nic.disableLegacy is None or nic.model == "virtio-net-pci",
+                name + " disableLegacy 仅适用于 virtio 网卡")
+        fw = machine.firmware
+        if isinstance(fw, Ovmf):
+            require(fw.code != fw.template, name + " 固件代码与变量模板不可相同")
+        else:
+            require("network" in fw.bootDevices and len(set(fw.bootDevices)) == len(fw.bootDevices),
+                    name + " bootDevices 需包含 network 且不可重复")
+            require(fw.menuTimeoutMs is None or fw.menu == "enabled", name + " menuTimeoutMs 需要启用菜单")
+            require(fw.serialPort is None or platform.serial != "none", name + " serialPort 需要串口")
+            require(nic.rom, name + " iPXE 网络启动需要网卡 ROM")
         require(nic.tap not in taps and nic.mac.lower() not in macs, name + " 网卡名或 MAC 重复")
         taps.add(nic.tap)
         macs.add(nic.mac.lower())
         require(machine.disk is None or machine.disk in disks, name + " 未声明磁盘")
         if machine.smbios:
             UUID(machine.smbios.uuid)
-        entries[name] = boot_entries(name, machine, network, assets, bool(lab.registration))
+        entries[name] = boot_entries(name, machine, network, assets, lab.registration)
     return ResolvedLab(lab, network, assets, disks, entries)

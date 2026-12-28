@@ -1,44 +1,49 @@
-"""LAB-05：同一个 HTTP 服务提供静态下载、查询、注册和本机维护。"""
+"""按实验声明提供内存注册、iPXE 脚本分派和本机维护。"""
 from functools import partial
 from http.client import HTTPConnection
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import json
 import os
 from pathlib import Path
 import re
 import sys
 from threading import Lock
 
-from schema import require
+from declarations import Registration
+from schema import bind, require
 
 MAC = re.compile(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}", re.IGNORECASE)
 
 
 class Registry:
-    def __init__(self):
+    def __init__(self, policy: Registration):
+        self.policy = policy
         self.rows = {}
         self.lock = Lock()
 
     def dispatch(self, mac, product, serial, role=None):
         mac = mac.lower()
         require(MAC.fullmatch(mac), "invalid MAC")
-        require(product in ("Gamma", "Delta"), "unknown product")
+        assignment = self.policy.products.get(product)
+        if assignment is None:
+            raise ValueError("unknown product")
         require(re.fullmatch(r"[A-Za-z0-9_-]+", serial), "invalid serial")
-        require(role is None or role == product.lower(), "conflicting role")
+        require(role is None or role == assignment.role, "conflicting role")
         with self.lock:
             row = self.rows.get(mac)
             if row:
                 require(row[:2] == (product, serial), "conflicting SMBIOS")
                 return row[2]
             if role is None:
-                return "default"
-            self.rows[mac] = (product, serial, role)
-            return role
+                return self.policy.initialScript
+            self.rows[mac] = (product, serial, assignment.script)
+            return assignment.script
 
     def maintenance(self, mac):
         with self.lock:
             row = self.rows.get(mac.lower())
             require(row is not None, "MAC 尚未注册")
-            self.rows[mac.lower()] = (*row[:2], "maintenance")
+            self.rows[mac.lower()] = (*row[:2], self.policy.maintenanceScript)
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -73,7 +78,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_error(403, str(error))
             return
         self.log_message("%s %s -> %s", parts[1], parts[2], script)
-        data = f"#!ipxe\nchain http://{self.server.host}/{script}.ipxe\n".encode()
+        data = f"#!ipxe\nchain http://{self.server.host}/{script}\n".encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/plain")
         self.send_header("Cache-Control", "no-store")
@@ -82,7 +87,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(data)
 
 
-def serve(address, user, port):
+def serve(address, user, port, policy):
     import pwd
     account = pwd.getpwnam(user)
     handler = partial(Handler, directory=str(Path("build/www").resolve()))
@@ -91,7 +96,7 @@ def serve(address, user, port):
         os.setgid(account.pw_gid)
         os.setuid(account.pw_uid)
         server.host = address if int(port) == 80 else f"{address}:{port}"
-        server.registry = Registry()
+        server.registry = Registry(bind(Registration, json.loads(policy)))
         print("HTTP registry ready", server.server_address)
         server.serve_forever()
 

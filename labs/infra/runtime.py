@@ -1,5 +1,6 @@
 """管理隔离网络中的服务进程、客户端与实验会话。"""
 import json
+from dataclasses import asdict
 import os
 from pathlib import Path
 import shutil
@@ -13,6 +14,8 @@ import firmware
 import network
 import qemu
 import registry
+from declarations import SeaBios
+from model import DEFAULTS
 from resolve import ResolvedLab
 from schema import require
 
@@ -27,7 +30,7 @@ def serve(lab: ResolvedLab, args):
     enabled = net.dhcp.enabled and not args.no_dhcp
     session = EVIDENCE / (time.strftime("%Y%m%d-%H%M%S") + "-" + str(os.getpid()))
     session.mkdir(parents=True)
-    for path in ("lab.yaml", "build/manifest.yaml", "build/dhcp.conf"):
+    for path in (DEFAULTS, "lab.yaml", "build/resolved.yaml", "build/manifest.yaml", "build/dhcp.conf"):
         shutil.copyfile(path, session / Path(path).name)
     services = []
 
@@ -45,6 +48,8 @@ def serve(lab: ResolvedLab, args):
             launch("dhcp", dns)
         http_args = [str(lab.network.interface.ip), host, str(net.httpPort)]
         module = registry if cfg.registration else network
+        if cfg.registration:
+            http_args.append(json.dumps(asdict(cfg.registration)))
         launch("http", ["python3", "-Bu", module.__file__, *http_args])
         launch("capture", ["tcpdump", "-Z", "root", "-U", "-ni", bridge, "-s0", "-w", session / "boot.pcap"])
         time.sleep(1)
@@ -105,22 +110,24 @@ def client(lab: ResolvedLab, args):
     stem = f"{name}-{order[0]}"
     template = Path("build/vars") / (stem + ".fd")
     var = session / (stem + "-manual.fd") if args.setup or args.resume else run_dir / "vars.fd"
-    if cfg.machines[name].bios:
+    fw = cfg.machines[name].firmware
+    if isinstance(fw, SeaBios):
         require(not (args.setup or args.resume), "SeaBIOS 不使用 OVMF 设置")
     elif args.resume:
         require(var.exists(), "请先在本次 server 会话中执行 --setup")
-    elif args.setup and cfg.platform.firmware.setup == "ui-app":
+    elif args.setup and fw.setup == "ui-app":
         firmware.setup(template, var)
     else:
         shutil.copyfile(template, var)
-    if not cfg.machines[name].bios:
+    if not isinstance(fw, SeaBios):
         shutil.chown(var, user=host)
     command = qemu.command(cfg, name, disk, var, args.setup, args.headless)
     record = dict(machine=name, bootOrder=order, disk=disk, setup=args.setup, resume=args.resume,
                   dhcp=state["dhcp"], qemu=command)
     (run_dir / "launch.yaml").write_text(yaml.safe_dump(record, sort_keys=False))
     print(cfg.lab, name, order, disk, run_dir, flush=True)
-    cmd = ["nsenter", "-t", pid, "-n", "runuser", "-G", "kvm", "-u", host, "--", "env",
+    groups = ["-G", "kvm"] if cfg.platform_for(name).accelerator == "kvm" else []
+    cmd = ["nsenter", "-t", pid, "-n", "runuser", *groups, "-u", host, "--", "env",
            "GDK_BACKEND=x11", "DISPLAY=" + os.environ.get("DISPLAY", ":0"), *command]
     with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as process:
         subprocess.run(["tee", run_dir / "console.log"], stdin=process.stdout, check=True)

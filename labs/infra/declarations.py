@@ -1,5 +1,5 @@
 """lab.yaml 的结构契约。属性沿用声明中的拼写，避免维护两套字段名。"""
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import Annotated, Literal
 
 Name = Annotated[str, r"[A-Za-z0-9_-]+"]
@@ -10,24 +10,56 @@ DiskName = Annotated[str, r"[a-z0-9_-]+"]
 RelativePath = Annotated[str, r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]*(/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)*"]
 Size = Annotated[int, range(1, 2**31)]
 BootMode = Literal["uri", "http", "pxe", "ipxe"]
+ComPort = Literal[0x3F8, 0x2F8, 0x3E8, 0x2E8]
 
 
 @dataclass(frozen=True)
-class Firmware:
+class Ovmf:
+    type: Literal["ovmf"]
     code: RelativePath
     template: RelativePath
     setup: Literal["ui-app", "paused-monitor", "paused-serial"]
 
 
 @dataclass(frozen=True)
+class SeaBios:
+    type: Literal["seabios"]
+    image: RelativePath
+    bootDevices: list[Literal["network", "disk"]]
+    menu: Literal["firmware-default", "enabled", "disabled"]
+    serialPort: ComPort | None
+    menuTimeoutMs: Annotated[int, range(1, 65536)] | None = None
+
+
+MachineType = Literal["q35", "pc"]
+Accelerator = Literal["kvm", "tcg"]
+Video = Literal["VGA", "virtio-vga"]
+Display = Literal["none", "gtk", "sdl"]
+Serial = Literal["mon:stdio", "stdio", "none"]
+
+
+@dataclass(frozen=True)
 class Platform:
-    machine: Literal["q35"]
-    accelerator: Literal["kvm"]
+    machine: MachineType
+    accelerator: Accelerator
     cpu: Token
-    video: Literal["VGA"]
-    display: Literal["none", "gtk", "sdl"]
-    serial: Literal["mon:stdio"]
-    firmware: Firmware
+    video: Video
+    display: Display
+    serial: Serial
+    defaultDevices: bool
+    reboot: bool
+
+
+@dataclass(frozen=True)
+class PlatformOverrides:
+    machine: MachineType | None = None
+    accelerator: Accelerator | None = None
+    cpu: Token | None = None
+    video: Video | None = None
+    display: Display | None = None
+    serial: Serial | None = None
+    defaultDevices: bool | None = None
+    reboot: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -63,11 +95,13 @@ class Network:
 
 @dataclass(frozen=True)
 class Nic:
-    model: Literal["virtio-net-pci"]
+    model: Literal["virtio-net-pci", "e1000"]
     tap: DeviceName
     mac: Annotated[str, r"([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}"]
     pciSlot: Annotated[int, range(1, 31)]
     ipv4: Literal["dhcp"]
+    rom: RelativePath | None
+    disableLegacy: bool | None
 
 
 SmbiosText = Annotated[str, r"[A-Za-z0-9_. -]+"]
@@ -82,21 +116,29 @@ class Smbios:
 
 
 @dataclass(frozen=True)
-class Bios:
-    image: RelativePath
-    rom: RelativePath
+class Assignment:
+    role: Name
+    script: RelativePath
+
+
+@dataclass(frozen=True)
+class Registration:
+    initialScript: RelativePath
+    maintenanceScript: RelativePath
+    products: dict[Name, Assignment]
 
 
 @dataclass(frozen=True)
 class Machine:
     vcpus: Size
     memoryMiB: Size
+    firmware: Ovmf | SeaBios
     nic: Nic
     bootOrder: list[BootMode]
     disk: DiskName | None
     httpBootUrl: str | None = None
     smbios: Smbios | None = None
-    bios: Bios | None = None
+    platform: PlatformOverrides | None = None
 
 
 @dataclass(frozen=True)
@@ -186,4 +228,10 @@ class Lab:
     machines: dict[MachineName, Machine]
     sha256: dict[RelativePath, Annotated[str, r"[0-9a-f]{64}"]]
     storage: Storage | None = None
-    registration: Literal["memory"] | None = None
+    registration: Registration | None = None
+
+    def platform_for(self, name: str) -> Platform:
+        overrides = self.machines[name].platform
+        if overrides is None:
+            return self.platform
+        return replace(self.platform, **{k: v for k, v in asdict(overrides).items() if v is not None})
