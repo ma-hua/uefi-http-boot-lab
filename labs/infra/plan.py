@@ -38,6 +38,8 @@ def plan(lab: ResolvedLab, args):
             timeout = f" {fw.menuTimeoutMs} ms" if fw.menuTimeoutMs is not None else ""
             print(f"  SeaBIOS {fw.image}  {' → '.join(fw.bootDevices)}  menu={fw.menu}{timeout}  sercon={port}")
         print(f"  {nic.model}  PCI {nic.pciSlot}  {nic.mac}  {nic.ipv4}  {nic.tap} → {net.bridge}")
+        if nic.staticIpv4:
+            print(f"  静态 IPv4 {nic.staticIpv4.address}  网关 {nic.staticIpv4.gateway}")
         legacy = "default" if nic.disableLegacy is None else nic.disableLegacy
         print(f"  ROM={nic.rom or '禁用'}  disableLegacy={legacy}")
         if m.smbios:

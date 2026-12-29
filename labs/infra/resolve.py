@@ -225,7 +225,7 @@ def resolve(lab: Lab) -> ResolvedLab:
     network = resolve_network(lab.network)
     check_policy(lab, assets)
     entries = {}
-    taps, macs = {lab.network.bridge, "lo"}, set()
+    taps, macs, addresses = {lab.network.bridge, "lo"}, set(), set()
     for name, machine in lab.machines.items():
         nic = machine.nic
         platform = lab.platform_for(name)
@@ -233,6 +233,22 @@ def resolve(lab: Lab) -> ResolvedLab:
         require(nic.disableLegacy is None or nic.model == "virtio-net-pci",
                 name + " disableLegacy 仅适用于 virtio 网卡")
         fw = machine.firmware
+        require((nic.ipv4 == "static") == (nic.staticIpv4 is not None),
+                name + " staticIpv4 与 ipv4 模式不匹配")
+        if nic.staticIpv4:
+            require(isinstance(fw, Ovmf) and machine.bootOrder == ["uri"],
+                    name + " 静态 IPv4 仅支持 OVMF 固定 URI 启动")
+            interface = IPv4Interface(nic.staticIpv4.address)
+            gateway = IPv4Address(nic.staticIpv4.gateway)
+            subnet = network.interface.network
+            start, end = map(IPv4Address, network.spec.dhcp.pool)
+            require(interface.network == subnet and subnet.network_address < interface.ip < subnet.broadcast_address,
+                    name + " 静态地址必须是实验子网内的主机地址")
+            require(subnet.network_address < gateway < subnet.broadcast_address and gateway != interface.ip,
+                    name + " 静态网关必须是实验子网内的其他主机地址")
+            require(interface.ip != network.interface.ip and not start <= interface.ip <= end
+                    and interface.ip not in addresses, name + " 静态地址与服务器、DHCP 地址池或其他客户机冲突")
+            addresses.add(interface.ip)
         if isinstance(fw, Ovmf):
             require(fw.code != fw.template, name + " 固件代码与变量模板不可相同")
         else:

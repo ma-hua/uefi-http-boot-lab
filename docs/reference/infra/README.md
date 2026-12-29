@@ -26,7 +26,7 @@ machines:
 - `platform` 是共享默认值，`machines.<名称>.platform` 只写需要覆盖的字段，例如 `{accelerator: tcg, cpu: max, display: none}`。`defaultDevices: false` 和 `reboot: false` 分别生成 `-nodefaults` 和 `-no-reboot`。`--headless` 仍优先于显示声明。
 - `machines.<名称>.firmware` 默认继承公共 OVMF 的 `code`、`template`、`setup`，按 `bootOrder` 生成变量。切换到 `type: seabios` 时使用 `image`，不生成 OVMF 变量。
 - SeaBIOS 的 `bootDevices` 是硬件尝试顺序，`network` 对应 `n`，`disk` 对应 `c`。当前 BIOS 实验是网卡 ROM 启动，需包含 `network`，`bootOrder: [ipxe]` 描述网络阶段。`menu: firmware-default` 不附加菜单参数，`enabled` 可配 `menuTimeoutMs`，`disabled` 关闭菜单。`serialPort: null` 不注入串口控制台；填写标准 COM1–COM4 端口时，为每台机器单独生成 `build/vars/<名称>-sercon.bin`，对应宿主串口后端由 `serial` 选择。
-- `nic.rom: null` 禁用网卡 ROM；指定文件时在 `sha256` 中登记。`nic.disableLegacy: null` 沿用设备默认值，布尔值仅适用于 virtio。LAB-05 的 C2 需要 `true`，因为随实验固定的 ROM 匹配现代 virtio PCI ID。网卡的 `ipv4` 仍仅支持 DHCP，手动静态地址由固件设置。
+- `nic.rom: null` 禁用网卡 ROM；指定文件时在 `sha256` 中登记。`nic.disableLegacy: null` 沿用设备默认值，布尔值仅适用于 virtio。LAB-05 的 C2 需要 `true`，因为随实验固定的 ROM 匹配现代 virtio PCI ID。`nic.ipv4` 默认为 `dhcp`；固定 URI 的 OVMF 客户机可以声明 `ipv4: static` 和 `staticIpv4: {address: 192.0.2.13/24, gateway: 192.0.2.1}`，参见 [LAB-01](../../../labs/LAB-01/lab.yaml)。静态地址必须位于实验子网、避开服务器和 DHCP 池，且不可重复；网关须为同网段其他主机地址。构建写入并读回 OVMF 网卡配置，但不能保证 HTTP Boot 使用该地址，须结合[实验手册](../../lab-01/manual.html)检查实际流量及启动后变量。
 - 不声明 `services` 时只提供静态下载。自定义服务在 `services.http.provider` 指定本实验 `services/` 下的单个 Python 文件，在 `services.http.config` 填写该服务的配置。提供者文件计入本实验构建清单。只运行可信实验：`plan --resolved` 也会以普通用户执行提供者校验。
 
 ### HTTP 扩展
@@ -85,3 +85,5 @@ for lab in ../LAB-*/; do
 done
 python3 -B ../test_infra.py
 ```
+
+服务端转发正在增长的日志时，WSL 的 Windows 挂载目录偶尔会返回 `ENODATA`（Errno 61）。此时会提示并短暂重试；持续失败或其他读取错误仍会报错并停止服务，不影响保存在会话目录中的原始日志。

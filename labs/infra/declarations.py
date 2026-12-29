@@ -110,14 +110,21 @@ class Network:
 
 
 @dataclass(frozen=True)
+class StaticIpv4:
+    address: str
+    gateway: str
+
+
+@dataclass(frozen=True)
 class Nic:
     model: Literal["virtio-net-pci", "e1000"]
     tap: DeviceName
     mac: Annotated[str, r"([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}"]
     pciSlot: Annotated[int, range(1, 31)]
-    ipv4: Literal["dhcp"]
+    ipv4: Literal["dhcp", "static"]
     rom: RelativePath | None
     disableLegacy: bool | None
+    staticIpv4: StaticIpv4 | None = None
 
 
 SmbiosText = Annotated[str, r"[A-Za-z0-9_. -]+"]

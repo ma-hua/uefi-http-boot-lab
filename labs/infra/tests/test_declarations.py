@@ -1,11 +1,17 @@
 """在 labs/infra 中运行 python3 -B -m unittest discover -s tests。无需构建或 root。"""
 from pathlib import Path
+from contextlib import redirect_stdout
+from io import StringIO
 import shutil
+import struct
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
+from uuid import UUID
 
 import yaml
 
+import firmware
 from declarations import CloneDisk, InstalledDisk, Lab
 from model import expand, read_yaml, resolve_config
 from network import dhcp_config
@@ -121,6 +127,66 @@ class DeclarationTests(unittest.TestCase):
         lab = resolve(bind(Lab, declaration("LAB-04B")))
         self.assertFalse(lab.network.requires_tftp)
         self.assertNotIn("dhcp-boot", dhcp_config(lab))
+
+    def test_static_ipv4_firmware_records_and_readback(self):
+        lab = resolve(bind(Lab, declaration("LAB-01")))
+        c3 = lab.spec.machines["C3"]
+        records = firmware.records(lab.spec.lab, c3, "uri")
+        key = ("525400420003", firmware.IP4_CONFIG, 3)
+        variable = records[key]
+        self.assertEqual(firmware.checksum(variable), 0xffff)
+        self.assertEqual(struct.unpack_from("<H", variable, 2)[0], 3)
+        self.assertNotIn(key, firmware.records(lab.spec.lab, lab.spec.machines["C1"], "uri"))
+        with patch("firmware.read_variables", return_value={key: variable}), redirect_stdout(StringIO()) as out:
+            firmware.inspect_ipv4("unused", c3.nic.mac)
+        self.assertIn("静态", out.getvalue())
+        self.assertIn("192.0.2.13", out.getvalue())
+        self.assertIn("255.255.255.0", out.getvalue())
+        self.assertIn("192.0.2.1", out.getvalue())
+        with patch("firmware.read_variables", return_value={key: variable[:-1] + bytes([variable[-1] ^ 1])}):
+            with self.assertRaisesRegex(ValueError, "校验失败"):
+                firmware.inspect_ipv4("unused", c3.nic.mac)
+
+    def test_readback_preserves_same_name_different_guids(self):
+        name = "525400420003"
+        ipv6_guid = "937fe521-95ae-4d1a-8929-48bcd90ad31a"
+
+        def record(guid, data, state=0x3f):
+            encoded = (name + "\0").encode("utf-16le")
+            header = struct.pack("<HBBIQ16sIII16s", 0x55aa, state, 0, 3, 0, bytes(16),
+                                 0, len(encoded), len(data), UUID(guid).bytes_le)
+            result = header + encoded + data
+            return result + b"\xff" * (-len(result) % 4)
+
+        raw = (record(firmware.IP4_CONFIG, b"old", 0x3c) + record(firmware.IP4_CONFIG, b"ipv4")
+               + record(ipv6_guid, b"ipv6") + b"\xff" * 60)
+        variables = firmware.parse_edk2_variables(raw, 0, len(raw))
+        self.assertEqual(variables[(name, firmware.IP4_CONFIG, 3)], b"ipv4")
+        self.assertEqual(variables[(name, ipv6_guid, 3)], b"ipv6")
+        with self.assertRaisesRegex(ValueError, "越界"):
+            firmware.parse_edk2_variables(raw, 0, 70)
+
+    def test_static_ipv4_rejects_conflicting_or_unsupported_configuration(self):
+        bad_addresses = ["192.0.2.1/24", "192.0.2.101/24", "192.0.2.255/24",
+                         "192.0.3.13/24", "192.0.2.13/25"]
+        for address in bad_addresses:
+            with self.subTest(address=address), self.assertRaises(ValueError):
+                data = declaration("LAB-01")
+                data["machines"]["C3"]["nic"]["staticIpv4"]["address"] = address
+                resolve(bind(Lab, data))
+        data = declaration("LAB-01")
+        data["machines"]["C3"]["nic"]["staticIpv4"]["gateway"] = "192.0.3.1"
+        with self.assertRaisesRegex(ValueError, "网关"):
+            resolve(bind(Lab, data))
+        data = declaration("LAB-01")
+        data["machines"]["C3"]["nic"]["ipv4"] = "dhcp"
+        with self.assertRaisesRegex(ValueError, "不匹配"):
+            resolve(bind(Lab, data))
+        data = declaration("LAB-01")
+        data["machines"]["C2"]["nic"].update(data["machines"]["C3"]["nic"])
+        data["machines"]["C2"]["nic"].update(tap="tap2", mac="52:54:00:42:00:02")
+        with self.assertRaisesRegex(ValueError, "冲突"):
+            resolve(bind(Lab, data))
 
     def test_reject_non_bootable_reference(self):
         data = declaration("LAB-04")

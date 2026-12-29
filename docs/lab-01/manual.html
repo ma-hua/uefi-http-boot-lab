@@ -1,11 +1,185 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LAB-01 · 固件 URL 与 DHCP 分工</title><style>
-*{box-sizing:border-box}body{max-width:1060px;margin:auto;padding:0 24px 48px;background:#f6f7f3;color:#183441;font:16px/1.6 "Microsoft YaHei",sans-serif}header{background:#113341;color:white;padding:24px 32px;border-bottom:4px solid #24ad97}header small{color:#9fe8d5;letter-spacing:2px}h1{font-size:clamp(23px,3vw,34px);margin:5px 0}h2{font-size:21px;margin:24px 0 8px}p{margin:6px 0}a{color:#006d61;text-underline-offset:3px;overflow-wrap:anywhere}a:hover{background:#fff2bf}small{font-size:14px}main{background:white;border:1px solid #cbdad5;padding:18px;border-radius:12px}.map{display:grid;grid-template-columns:1fr 114px 1.25fr;align-items:stretch;gap:6px}.node{padding:14px;border:1px solid #c2d6d3;border-radius:8px;background:#f5f9f8;min-width:0}.core{grid-column:3;grid-row:1/4;background:#e3f3ef;border:2px solid #218876}.node b{display:block;font-size:17px}.node a,footer a{display:block;font:14px/1.65 Consolas,monospace}.arrow{align-self:center;text-align:center;color:#007566;font-size:13px}.arrow strong{font-size:26px;display:block;line-height:1}.disk{grid-row:3}.input{grid-row:3;grid-column:2}.gap{height:4px;grid-row:2}.step{background:white;padding:9px 12px;border-radius:6px;margin:7px 0}.down{text-align:center;color:#007566;line-height:1}.out{background:#113341;color:white;border-radius:6px;text-align:center;padding:9px;font:bold 15px/1.6 Consolas,monospace}footer{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;border-top:1px solid #ccdcd6;margin-top:15px;padding-top:12px;font-size:14px}pre{padding:14px;background:#113341;color:white;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:6px}table{width:100%;border-collapse:collapse;background:white;font-size:15px}td,th{padding:8px;border:1px solid #d2dfdc;text-align:left}th{background:#dfede9}code{color:#00665b;font-weight:bold}.note{color:#49636e;font-size:14px;margin-bottom:10px}
-@media(max-width:720px){body{padding:0 10px}.map,footer{display:flex;flex-direction:column}.core{order:5}.arrow strong{display:inline-block;transform:rotate(90deg)}.arrow{margin:5px}.gap{display:none}table{font-size:12px}td,th{padding:4px}header{padding:16px}}
-@media print{body{font-size:10pt;padding:0}header{padding:9px}main,.node{padding:8px}*{print-color-adjust:exact}h2{margin-top:10px}main,tr{break-inside:avoid}}
-</style><style>body{padding-top:12px}pre{font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}details{padding:12px 15px;background:white;border:1px solid #ceddd8;margin:12px 0;border-radius:8px}summary{cursor:pointer;color:#006d61;font-weight:bold}aside{background:#fff0dc;padding:12px 16px;border-left:4px solid #c5802c;margin:14px 0}.iac{background:#e3f3ef;padding:14px 17px;border-radius:8px;margin:12px 0}.iac a{font-weight:bold}.copylab{cursor:pointer;border:1px solid #b6cec7;padding:6px 12px;background:white;color:#006d61;border-radius:4px;float:right;margin:6px}td{overflow-wrap:anywhere}nav a{margin-right:14px}h2{scroll-margin-top:10px}@media print{.copylab{display:none}}</style><body><p>在 Ubuntu 的仓库根目录运行命令。先按<a href="../quickstart/QuickStart.md">快速开始</a>准备固件并设置 hostUser。构建后才能打开生成文件。</p><header><small>LAB-01　 /　 声明式环境</small><h1>固件 URL 与 DHCP 分工</h1>DHCP 只分配 IP 时，C1 和 C2 能否按固件内的固定 URL 取得各自程序？</header><section><h2>虚拟机声明 · <a href="../../labs/LAB-01/lab.yaml">lab.yaml</a></h2><p>编辑 labs/LAB-01/lab.yaml。下表为默认的配置，修改后以文件为准。</p><table><tr><th>客户机 / MAC</th><th>bootOrder / 启动入口</th><th>disk</th></tr><tr><td>C1<br>52:54:00:42:00:01</td><td>uri<br>http://192.0.2.1/one.efi</td><td>无盘</td></tr><tr><td>C2<br>52:54:00:42:00:02</td><td>uri<br>http://192.0.2.1/two.efi</td><td>无盘</td></tr></table></section><div class="iac"><b>审查 LAB-01</b>　<a href="../../labs/LAB-01/lab.yaml">资源声明</a>　<a href="../../labs/infra/model.py">校验与 DHCP</a>　<a href="../../labs/infra/firmware.py">UEFI 编码</a>　<a href="../../labs/infra/build.py">镜像构建</a>　<a href="../../labs/infra/lab.py">QEMU 启动</a>　<a href="../../labs/LAB-01/evidence/">证据目录</a></div>
-<p>先预览本次启动计划。此命令只读取声明和输入文件，不创建虚拟机，不修改磁盘。加 <code>--commands</code> 可核对 QEMU 参数与 dnsmasq 配置。</p><pre>bash labs/LAB-01/lab.sh plan</pre>
-<details><summary>如何从源码重建并核对固件</summary>
-<p>本组使用自己的 lab.yaml、lab.sh、固件和源码。迁移运行资源时保留本实验目录及同级的 <a href="../../labs/infra/">infra</a> 和 <a href="../../labs/defaults.yaml">defaults.yaml</a>；手册单独保存在 docs 中。宿主机依赖见 <a href="../../labs/infra/toolchain.lock">版本基线</a>。首次从源码运行或修改声明后，先停止本组客户端与服务，再依次执行以下命令。</p>
-<pre>bash labs/LAB-01/lab.sh build</pre><pre>bash labs/LAB-01/lab.sh check</pre>
-<p>build 从 OVMF 变量模板生成启动项。check 读回 BootOrder 和每个 Boot 项，并比对输入、工具和产物。核对 <a href="../../labs/LAB-01/build/dhcp.conf">DHCP 配置</a> 与 <a href="../../labs/LAB-01/build/manifest.yaml">构建清单</a>。build 目录可以重建，手工修改会使检查失败。</p>
-<p>每次正常开机复制全新的固件变量，挂盘时使用独立快照。每个会话保存 lab.yaml、manifest.yaml、dhcp.conf，各客户端的 launch.yaml 记录本次实际参数。</p></details><h2>01　启动路径与程序位置</h2><main><b>C1 → /one.efi → CLIENT ONE<br>C2 → /two.efi → CLIENT TWO</b><p>OVMF → 按 lab.yaml 创建的启动项 → 网络下载 → 执行 EFI</p><a href="../../labs/LAB-01/src/one.c">src/one.c</a>　<a href="../../labs/LAB-01/src/two.c">src/two.c</a>　<a href="../../labs/LAB-01/src/uefi.h">src/uefi.h</a>　</main><h2>02　启动实验</h2><p>在 Ubuntu 终端 S启动本实验服务器。看到 READY 后保留窗口。</p><pre>sudo bash labs/LAB-01/lab.sh server</pre><p>在另一个 Ubuntu 终端启动客户机。两台客户机可以依次启动。检查 ACK、URI、GET 和 EFI 输出。 输出直接显示在当前终端。</p><pre>sudo bash labs/LAB-01/lab.sh C1</pre><pre>sudo bash labs/LAB-01/lab.sh C2</pre><p>在客户端终端按 Ctrl+A，松开后按 x 退出。最后在 S 按 Ctrl+C。</p><details><summary>可选对照 · 关闭 DHCP 后手动设置静态 IPv4</summary><p>先停止原来的 S，重开 S，再在单独客户端终端进入固件设置。</p><pre>sudo bash labs/LAB-01/lab.sh server --no-dhcp</pre><pre>sudo bash labs/LAB-01/lab.sh C1 --setup</pre><p>等待串口出现固件菜单。在 Device Manager → Network Device List → 末尾 01 的网卡 → IPv4 Network Configuration，勾选 Configured，关闭 Enable DHCP，设置地址 192.0.2.11、掩码 255.255.255.0、网关 192.0.2.1，DNS 留空。保存并退出，按 Ctrl+A 再按 x 退出。保留同一 S 会话。</p><pre>sudo bash labs/LAB-01/lab.sh C1 --resume</pre><p>复用刚才手动修改的变量副本，观察有无 DHCP Discover 和 HTTP GET。这个人工对照分支本轮未运行。默认开机不会沿用这些修改。</p></details><p>以本轮 evidence 目录中的记录为准。</p><script>document.querySelectorAll("pre").forEach(p=>{if(!p.textContent.startsWith('wsl '))return;const b=document.createElement('button');b.className="copylab";b.textContent="复制";b.onclick=async()=>{try{await navigator.clipboard.writeText(p.textContent);b.textContent="已复制"}catch{let r=document.createRange();r.selectNodeContents(p);getSelection().removeAllRanges();getSelection().addRange(r);b.textContent="按 Ctrl+C"}};p.before(b)})</script></body></html>
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LAB-01 · 固件 URL 与 DHCP 分工</title>
+<style>
+body{max-width:1060px;margin:auto;padding:24px;background:#f6f7f3;color:#183441;font:16px/1.7 "Microsoft YaHei",sans-serif}
+header,pre{background:#113341;color:white;padding:18px;border-radius:10px}
+header{border-bottom:4px solid #24ad97}header small{color:#9fe8d5;letter-spacing:2px}
+h1{line-height:1.3}h2{margin-top:36px}a,summary{color:#006d61;font-weight:bold}
+nav,aside,details{background:#e3f3ef;padding:14px;margin:16px 0;border-radius:8px}
+aside{background:#fff0dc;border-left:4px solid #c5802c}summary{cursor:pointer}
+table{width:100%;background:white;border-collapse:collapse;box-sizing:border-box}
+td,th{border:1px solid #ceddd8;padding:10px;text-align:left;overflow-wrap:anywhere}
+th{background:#dfede9}pre{white-space:pre-wrap;overflow-wrap:anywhere}
+code{color:#00665b;font-weight:bold}pre code{color:inherit}
+figure{margin:20px 0;padding:16px;background:white;border:1px solid #ceddd8;border-radius:10px}
+figcaption{font-weight:bold;margin-bottom:8px}.diagram{overflow-x:auto}
+.diagram svg{display:block;width:100%;min-width:820px;height:auto;font:15px system-ui,sans-serif}
+.diagram .box{fill:#eaf5f1;stroke:#31796d;stroke-width:2}
+.diagram .service{fill:#e8f0fa;stroke:#5177a4;stroke-width:2}
+.diagram .decision{fill:#fff5da;stroke:#a67a24;stroke-width:2}
+.diagram .line{fill:none;stroke:#315750;stroke-width:2;marker-end:url(#arrow)}
+.diagram .observe{fill:none;stroke:#8b5920;stroke-width:2;stroke-dasharray:6 4;marker-end:url(#arrow)}
+.diagram text{fill:#183936}.diagram .label{font-weight:bold;font-size:17px}
+.diagram .small{font-size:13px}.diagram .edge{font-size:13px;font-weight:bold}
+@media(max-width:720px){body{padding:10px}td,th{padding:6px;font-size:14px}}
+@media print{body{padding:0}.diagram svg{min-width:0}figure,tr{break-inside:avoid}*{print-color-adjust:exact}}
+</style>
+<body>
+<p>在 Ubuntu 的仓库根目录运行命令。先按<a href="../quickstart/QuickStart.md">快速开始</a>准备固件并设置 hostUser。构建后才能打开生成文件。</p>
+<header><small>LAB-01　 /　 三机对照　 /　 固件 URL</small>
+<h1>固件 URL 与 DHCP 分工</h1>
+固定 URL 决定启动文件；如果网卡预先配置静态地址，HTTP Boot 会保留和使用它吗？</header>
+<nav><a href="../index.html">实验首页</a>　<a href="../../labs/LAB-01/lab.yaml">资源声明</a>　<a href="#flow">启动流程</a>　<a href="#start">启动</a>　<a href="#evidence">C3 的发现</a></nav>
+
+<h2>虚拟机声明</h2>
+<p>下表为 <a href="../../labs/LAB-01/lab.yaml">lab.yaml</a> 的默认配置；修改后以文件为准。三台客户机均无盘，DHCP 不下发启动文件。</p>
+<table><tr><th>客户机 / MAC</th><th>IPv4 配置</th><th>固定启动 URI</th></tr>
+<tr><td>C1<br>52:54:00:42:00:01</td><td>DHCP</td><td>http://192.0.2.1/one.efi</td></tr>
+<tr><td>C2<br>52:54:00:42:00:02</td><td>DHCP</td><td>http://192.0.2.1/two.efi</td></tr>
+<tr><td>C3<br>52:54:00:42:00:03</td><td>静态 192.0.2.13/24<br>网关 192.0.2.1</td><td>http://192.0.2.1/one.efi</td></tr></table>
+<p><a href="../../labs/infra/model.py">校验与 DHCP</a>　<a href="../../labs/infra/firmware.py">UEFI 编码与读回</a>　<a href="../../labs/infra/build.py">镜像构建</a>　<a href="../../labs/infra/lab.py">QEMU 启动</a>　<a href="../../labs/LAB-01/evidence/">证据目录</a></p>
+
+<h2 id="flow">01　启动流程</h2>
+<p>图中 C3 的静态地址是<strong>启动前的配置</strong>，并非对启动结果的保证。窄屏可左右滚动查看完整图示。</p>
+<figure><figcaption>图 1　三台客户机的固定 URI 与地址对照</figcaption>
+<div class="diagram"><svg viewBox="0 0 1000 520" role="img" aria-labelledby="boot-title boot-desc">
+<title id="boot-title">LAB-01 三机 HTTP Boot 流程</title>
+<desc id="boot-desc">C1 和 C2 通过 DHCP 获取地址，分别从固件固定 URI 加载 one.efi 和 two.efi。C3 的固件变量预先设置静态地址和 one.efi URI；启动后观察是否请求 DHCP、HTTP 使用什么来源地址，以及静态配置是否保留。三台机器的启动文件 URI 均来自固件。</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#315750"/></marker></defs>
+<rect class="box" x="25" y="20" width="285" height="65" rx="8"/><text x="167" y="48" text-anchor="middle" class="label">C1 · OVMF</text><text x="167" y="70" text-anchor="middle" class="small">MAC 结尾 01 · 固件 URI</text>
+<rect class="box" x="357" y="20" width="285" height="65" rx="8"/><text x="499" y="48" text-anchor="middle" class="label">C2 · OVMF</text><text x="499" y="70" text-anchor="middle" class="small">MAC 结尾 02 · 固件 URI</text>
+<rect class="box" x="690" y="20" width="285" height="65" rx="8"/><text x="832" y="48" text-anchor="middle" class="label">C3 · OVMF</text><text x="832" y="70" text-anchor="middle" class="small">MAC 结尾 03 · 固件 URI</text>
+<path class="line" d="M167 85 V120"/><path class="line" d="M499 85 V120"/><path class="line" d="M832 85 V120"/>
+<rect class="service" x="25" y="122" width="285" height="78" rx="8"/><text x="167" y="152" text-anchor="middle">DHCP 获取网络地址</text><text x="167" y="177" text-anchor="middle" class="small">DHCP 不提供启动文件</text>
+<rect class="service" x="357" y="122" width="285" height="78" rx="8"/><text x="499" y="152" text-anchor="middle">DHCP 获取网络地址</text><text x="499" y="177" text-anchor="middle" class="small">DHCP 不提供启动文件</text>
+<rect class="decision" x="690" y="122" width="285" height="78" rx="8"/><text x="832" y="152" text-anchor="middle">启动前写入静态 IPv4</text><text x="832" y="177" text-anchor="middle" class="small">192.0.2.13/24 · 网关 192.0.2.1</text>
+<path class="line" d="M167 200 V252"/><path class="line" d="M499 200 V252"/><path class="observe" d="M832 200 V252"/>
+<rect class="service" x="25" y="254" width="285" height="85" rx="8"/><text x="167" y="284" text-anchor="middle">HTTP 请求 /one.efi</text><text x="167" y="312" text-anchor="middle" class="small">CLIENT ONE / EFI RUNNING</text>
+<rect class="service" x="357" y="254" width="285" height="85" rx="8"/><text x="499" y="284" text-anchor="middle">HTTP 请求 /two.efi</text><text x="499" y="312" text-anchor="middle" class="small">CLIENT TWO / EFI RUNNING</text>
+<rect class="decision" x="690" y="254" width="285" height="85" rx="8"/><text x="832" y="282" text-anchor="middle">启动时实际发生什么？</text><text x="832" y="309" text-anchor="middle" class="small">观察 DHCP、HTTP 来源和启动结果</text>
+<path class="observe" d="M832 339 V390"/>
+<rect class="box" x="690" y="392" width="285" height="95" rx="8"/><text x="832" y="421" text-anchor="middle" class="label">停止后检查同一变量副本</text><text x="832" y="447" text-anchor="middle" class="small">策略、地址和网关是否保留？</text><text x="832" y="470" text-anchor="middle" class="small">与网络抓包及 HTTP 日志交叉核对</text>
+<text x="25" y="401" class="edge">固定 URI 来自固件，不来自 DHCP</text>
+<text x="25" y="429" class="small">实线：预期路径　　虚线：待观察和检查</text>
+<text x="25" y="455" class="small">源码：one.c / two.c　·　服务：隔离网络中的 DHCP 与 HTTP</text>
+</svg></div></figure>
+<p><a href="../../labs/LAB-01/src/one.c">one.c</a>　<a href="../../labs/LAB-01/src/two.c">two.c</a>　<a href="../../labs/LAB-01/src/uefi.h">uefi.h</a></p>
+
+<h2 id="start">02　构建与启动</h2>
+<p>先预览启动计划；此命令只读取声明和输入文件。<code>--commands</code> 还会显示 QEMU 参数与 dnsmasq 配置。</p>
+<pre>bash labs/LAB-01/lab.sh plan --commands</pre>
+<p>首次运行或修改声明后，停止本组客户端与服务，再构建并检查。构建目录可重建，手工修改会使检查失败。</p>
+<pre>bash labs/LAB-01/lab.sh build
+bash labs/LAB-01/lab.sh check</pre>
+<p>检查读取各机器的 BootOrder、启动项和 C3 静态 IPv4 变量。也可以在开机前只读查看 C3 配置：</p>
+<pre>python3 labs/infra/firmware.py labs/LAB-01/build/vars/C3-uri.fd 52:54:00:42:00:03</pre>
+<p>应显示静态策略、地址、掩码和网关；这只证明变量已写入，不证明启动过程会继续使用它。构建还生成 <a href="../../labs/LAB-01/build/dhcp.conf">DHCP 配置</a> 和 <a href="../../labs/LAB-01/build/manifest.yaml">构建清单</a>。</p>
+
+<h3>第一组：DHCP 开启</h3>
+<p>在终端 S 启动服务，看到 READY 后保留窗口，并记下打印的会话目录。</p>
+<pre>sudo bash labs/LAB-01/lab.sh server</pre>
+<p>在另一个终端依次启动客户机；也可仅启动 C3。启动命令会打印该次客户端的记录目录。</p>
+<pre>sudo bash labs/LAB-01/lab.sh C1
+sudo bash labs/LAB-01/lab.sh C2
+sudo bash labs/LAB-01/lab.sh C3</pre>
+<p>每台客户机的串口输出直接显示在启动终端。按 Ctrl+A，松开后按 x 退出该客户机；完成本组后在 S 按 Ctrl+C。每次普通启动都从构建产物复制一份全新固件变量。</p>
+
+<h3>第二组：DHCP 关闭</h3>
+<p>停止第一组所有客户机和服务，再启动一个新会话；HTTP 和抓包仍运行，DHCP 不启动。</p>
+<pre>sudo bash labs/LAB-01/lab.sh server --no-dhcp</pre>
+<p>在另一个终端启动 C3，观察后按 Ctrl+A、x 退出，最后在 S 按 Ctrl+C。记录新的会话目录和客户端目录，与第一组分别对照。</p>
+<pre>sudo bash labs/LAB-01/lab.sh C3</pre>
+<aside>固定 URI 不保证固件跳过 DHCP。第二组用于观察没有 DHCP 应答时的实际行为；结果以本次固件、日志和抓包为准。</aside>
+
+<h2 id="evidence">03　为什么 C3 没有使用静态 IP？</h2>
+<p>这个实验把<strong>保存的网络配置</strong>与<strong>本次启动实际使用的地址</strong>区分开来。C3 启动前配置了静态地址 <code>192.0.2.13/24</code> 和固定 URI，但当前 OVMF 的 HTTP Boot 路径仍会发起 DHCP。它用 DHCP 获得的地址通信，同时使用固件中指定的 URI 下载文件。</p>
+
+<figure><figcaption>图 2　C3 的启动路径：静态配置、DHCP 地址与固定 URI</figcaption>
+<div class="diagram"><svg viewBox="0 0 1000 650" role="img" aria-labelledby="c3-title c3-desc">
+<title id="c3-title">C3 静态配置与 HTTP Boot 实际路径</title>
+<desc id="c3-desc">C3 的网卡变量保存静态地址和网关，启动项包含固定 URI 且 IPv4 设备路径标记为 DHCP。当前 OVMF 的 HTTP Boot 发现流程发起 DHCP：开启 DHCP 时，获得 192.0.2.118，再使用固定 URI 下载运行 one.efi；关闭 DHCP 的一次对照中，Discover 没有应答，也没有观察到 HTTP 请求。此前对照的变量读回结果不等于本次启动使用的地址。</desc>
+<rect class="box" x="25" y="25" width="310" height="115" rx="8"/>
+<text x="180" y="54" text-anchor="middle" class="label">启动前 · 网卡配置变量</text>
+<text x="180" y="81" text-anchor="middle">静态 192.0.2.13/24</text>
+<text x="180" y="106" text-anchor="middle" class="small">网关 192.0.2.1</text>
+<path class="observe" d="M180 140 V187"/>
+<rect class="decision" x="25" y="189" width="310" height="125" rx="8"/>
+<text x="180" y="219" text-anchor="middle" class="label">保存值 ≠ 本次通信地址</text>
+<text x="180" y="246" text-anchor="middle" class="small">此前两组对照启动后仍读回</text>
+<text x="180" y="269" text-anchor="middle" class="small">静态地址与网关</text>
+<text x="180" y="292" text-anchor="middle" class="small">实际使用的地址要看日志与流量</text>
+<rect class="box" x="380" y="25" width="595" height="105" rx="8"/>
+<text x="677" y="54" text-anchor="middle" class="label">C3 · OVMF HTTP Boot 启动项</text>
+<text x="677" y="81" text-anchor="middle">固定 URI：http://192.0.2.1/one.efi</text>
+<text x="677" y="106" text-anchor="middle" class="small">本实验的 IPv4 设备路径标记为 DHCP</text>
+<path class="line" d="M677 130 V158"/>
+<rect class="service" x="380" y="160" width="595" height="85" rx="8"/>
+<text x="677" y="190" text-anchor="middle" class="label">HTTP Boot 发现启动信息 → 发起 DHCP</text>
+<text x="677" y="217" text-anchor="middle" class="small">HttpBootLoadFile → HttpBootDiscoverBootInfo → DHCP</text>
+<path class="line" d="M677 245 V270 H525 V298"/><path class="line" d="M677 245 V270 H830 V298"/>
+<rect class="service" x="380" y="300" width="290" height="115" rx="8"/>
+<text x="525" y="331" text-anchor="middle" class="label">DHCP 开启 · 一次成功</text>
+<text x="525" y="358" text-anchor="middle" class="small">Discover → Offer → Request → ACK</text>
+<text x="525" y="384" text-anchor="middle">获得 192.0.2.118</text>
+<rect class="decision" x="685" y="300" width="290" height="115" rx="8"/>
+<text x="830" y="331" text-anchor="middle" class="label">DHCP 关闭 · 一次对照</text>
+<text x="830" y="358" text-anchor="middle">发送 Discover，无应答</text>
+<text x="830" y="384" text-anchor="middle" class="small">没有观察到 HTTP 请求</text>
+<path class="line" d="M525 415 V445"/><path class="line" d="M830 415 V445"/>
+<rect class="box" x="380" y="447" width="290" height="130" rx="8"/>
+<text x="525" y="477" text-anchor="middle" class="label">HTTP 使用固定 URI</text>
+<text x="525" y="504" text-anchor="middle" class="small">来源 192.0.2.118</text>
+<text x="525" y="528" text-anchor="middle" class="small">HEAD / GET /one.efi：200</text>
+<text x="525" y="553" text-anchor="middle" class="small">CLIENT ONE / EFI RUNNING</text>
+<rect class="decision" x="685" y="447" width="290" height="130" rx="8"/>
+<text x="830" y="477" text-anchor="middle" class="label">未观察到 HTTP 下载</text>
+<text x="830" y="504" text-anchor="middle" class="small">本次对照不能证明</text>
+<text x="830" y="528" text-anchor="middle" class="small">静态地址可用于 HTTP Boot</text>
+<text x="25" y="615" class="small">实线：当前固件路径与观测结果　　虚线：单独检查保存的配置</text>
+</svg></div></figure>
+
+<h3>证据告诉我们什么？</h3>
+<p>下表的 DHCP 开启记录来自 2026-12-29 的一次成功启动；分配地址可能随运行而变化。</p>
+<table><tr><th>证据</th><th>本实验中的含义</th></tr>
+<tr><td>DHCP 开启：C3 收到 ACK，地址为 192.0.2.118</td><td>固件实际参与了 DHCP；这不是预先配置的 192.0.2.13。</td></tr>
+<tr><td>HTTP 日志：192.0.2.118 的 HEAD 和 GET 均返回 200；串口显示 EFI 运行标记</td><td>C3 使用 DHCP 地址成功下载并执行 <code>one.efi</code>。URI 来自固件，DHCP 不下发启动文件。</td></tr>
+<tr><td>此前 DHCP 开启和关闭的对照中，启动后均读回静态地址及网关</td><td>配置仍保存在对应变量副本中；这不能证明 HTTP Boot 使用了该地址，也不能说它被 DHCP 地址永久覆盖。</td></tr>
+<tr><td>DHCP 关闭：一次对照中有 Discover，但无应答、无 HTTP 请求</td><td>本次没有验证成功的无 DHCP 静态 HTTP Boot；不能推广到所有固件和环境。</td></tr></table>
+<p>这些现象是特定运行的观察，重新实验时应以本轮日志和抓包为准。</p>
+
+<h3>从源码理解这条路径</h3>
+<p>本实验固件与 Ubuntu <code>2024.02-2ubuntu0.10</code> 的 OVMF 文件哈希一致。对照 EDK II 2024.02 上游源码：<a href="https://github.com/tianocore/edk2/blob/edk2-stable202402/NetworkPkg/HttpBootDxe/HttpBootImpl.c#L331">HttpBootLoadFile</a> 在需要发现启动信息时调用 <a href="https://github.com/tianocore/edk2/blob/edk2-stable202402/NetworkPkg/HttpBootDxe/HttpBootClient.c#L539">HttpBootDiscoverBootInfo</a>；后者发起 DHCP。<a href="https://github.com/tianocore/edk2/blob/edk2-stable202402/NetworkPkg/HttpBootDxe/HttpBootDhcp4.c#L859">DHCPv4 流程</a>将取得的地址记为 <code>StationIp</code>，而 <a href="https://github.com/tianocore/edk2/blob/edk2-stable202402/NetworkPkg/HttpBootDxe/HttpBootClient.c#L214">URI 处理</a>在存在固定 URI 时使用该 URI。</p>
+<p>值得注意的是，DHCP 流程会先把通用 IPv4 配置策略设为 Static，却仍由 HTTP Boot 单独执行 DHCP；因此看到 Static 并不代表本次没有 DHCP。</p>
+<h3>进一步思考：社区尝试与不同固件</h3>
+<p>本实验的静态 IP 写入网卡配置变量，而启动项中的 IPv4 设备路径标记为 DHCP。当前观察及源码解释适用于这条启动路径，不能据此断定其他设备路径、固件版本或厂商都一样。</p>
+<p>比较多个上游 EDK II stable 版本，直到 <a href="https://github.com/tianocore/edk2/blob/edk2-stable202611/NetworkPkg/HttpBootDxe/HttpBootClient.c#L539">edk2-stable202611</a>，发现上述启动信息发现路径仍会调用 DHCP。这是源码比较，并非逐版本开机测试；尚未实测确认某个商业固件型号和版本支持无 DHCP 的原生静态 HTTP Boot，也不能保证升级即可解决。</p>
+<p>社区曾提出<a href="https://github.com/tianocore/edk2/issues/9965">静态 HTTP Boot 补丁及测试方案</a>，尝试从设备路径获取静态地址并绕过 DHCP。该议题在 2026 年 12 月查看时仍开放；这说明有人探索过不同实现，并不证明补丁已合入上游或已用于某个商业固件版本。</p>
+<p>固件开发并非所有厂商使用同一份代码，可以从这几层理解：</p>
+<ul>
+<li><strong>UEFI / PI</strong> 定义固件接口与平台相关约定，不是唯一的一套固件实现。</li>
+<li><strong><a href="https://www.tianocore.org/">EDK II</a></strong> 是开源固件开发平台；本实验的 <strong>OVMF</strong> 基于 EDK II，运行在 QEMU 提供的虚拟硬件上。</li>
+<li><strong>AMI、Insyde 等</strong>提供商业 UEFI 固件平台，例如 <a href="https://www.ami.com/products/aptio-v/">AMI Aptio V</a> 和 <a href="https://www.insyde.com/products/insydeh2o/">InsydeH2O</a>。整机厂商还会结合芯片平台、网卡驱动及自身修改。</li>
+</ul>
+<p>因此，不同固件可能共享规范或部分代码，却不一定使用相同的 HTTP Boot 实现。设置界面有“静态 IP”选项，也不能单凭这一点断定原生 HTTP Boot 会使用它；需要结合具体型号、版本、启动项和抓包验证。</p>
+
+<details><summary>复核本轮变量与流量</summary>
+<p>先确认 C3 已退出，将路径替换为<strong>本次客户端</strong>打印的记录目录，再检查该次的变量副本：</p>
+<pre>python3 labs/infra/firmware.py 'labs/LAB-01/evidence/会话目录/C3-本次记录目录/vars.fd' 52:54:00:42:00:03</pre>
+<p>普通启动每次复制新的变量文件；<code>--setup</code> 会新建手动副本，<code>--resume</code> 才复用同一服务会话中的手动副本。不要用 <code>--setup</code> 检查并覆盖本次文件。</p>
+<p>服务停止后，将 <code>SESSION</code> 替换为本组 READY 打印的目录。抓包保留全部 DHCP 报文（应答可能广播），以 DHCP 报文中的 MAC 区分客户机；同时检查 HTTP 日志和 C3 的 <code>console.log</code>。关闭 DHCP 的会话没有 <code>dhcp.log</code>。</p>
+<pre>SESSION='labs/LAB-01/evidence/会话目录'
+sudo tcpdump -nn -e -vv -r "$SESSION/boot.pcap" '(udp and (port 67 or port 68)) or (ether host 52:54:00:42:00:03 and (arp or tcp port 80))'
+grep -E 'HEAD|GET' "$SESSION/http.log"</pre>
+<p>地址、掩码、网关及策略若与启动前不同或无法读回，应报告实际结果，不要仅凭缺失推断原因。证据保存在本机，不随仓库发布。</p></details>
+
+<details><summary>可选对照 · 手动设置 C1 静态 IPv4</summary>
+<p>停止原来的服务，按上述关闭 DHCP 的命令重开 S，在单独客户端终端进入固件设置：</p>
+<pre>sudo bash labs/LAB-01/lab.sh C1 --setup</pre>
+<p>在 Device Manager → Network Device List → 末尾 01 的网卡 → IPv4 Network Configuration，勾选 Configured，关闭 Enable DHCP，设置地址 192.0.2.11、掩码 255.255.255.0、网关 192.0.2.1，DNS 留空。保存并退出，按 Ctrl+A 再按 x 退出。保留同一 S 会话。</p>
+<pre>sudo bash labs/LAB-01/lab.sh C1 --resume</pre>
+<p>复用刚才手动修改的变量副本，观察 DHCP 和 HTTP。默认开机不会沿用这些修改。</p></details>
+<details><summary>迁移运行资源</summary><p>保留本实验目录及同级的 <a href="../../labs/infra/">infra</a> 和 <a href="../../labs/defaults.yaml">defaults.yaml</a>；手册单独保存在 docs 中。宿主机依赖见 <a href="../../labs/infra/toolchain.lock">版本基线</a>。</p></details>
+</body></html>

@@ -1,4 +1,5 @@
 """管理隔离网络中的服务进程、客户端与实验会话。"""
+import errno
 import json
 from dataclasses import asdict
 import os
@@ -6,6 +7,7 @@ from pathlib import Path
 import shutil
 import signal
 import subprocess
+import sys
 import time
 
 import yaml
@@ -20,6 +22,23 @@ from resolve import ResolvedLab
 from schema import require
 
 EVIDENCE = Path("evidence")
+
+
+def forward_log(log):
+    while True:
+        for attempt in range(5):
+            try:
+                line = log.readline()
+                break
+            except OSError as exc:
+                if exc.errno != errno.ENODATA or attempt == 4:
+                    raise
+                if attempt == 0:
+                    print(f"日志 {log.name} 暂时无法读取：{exc}；正在重试", file=sys.stderr, flush=True)
+                time.sleep(.05)
+        if not line:
+            return
+        print(line, end="", flush=True)
 
 
 def serve(lab: ResolvedLab, args):
@@ -60,8 +79,7 @@ def serve(lab: ResolvedLab, args):
         logs = [p.open(errors="replace") for p in session.glob("*.log")]
         while all(p.poll() is None for p in services):
             for log in logs:
-                for line in log:
-                    print(line, end="", flush=True)
+                forward_log(log)
             time.sleep(.35)
         raise SystemExit("后台服务退出，请检查日志")
     except KeyboardInterrupt:
