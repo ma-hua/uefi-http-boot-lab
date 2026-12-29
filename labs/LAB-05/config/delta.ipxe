@@ -1,0 +1,5 @@
+#!ipxe
+echo LAB-05 DELTA OK ${identity}
+:hold
+sleep 60
+goto hold

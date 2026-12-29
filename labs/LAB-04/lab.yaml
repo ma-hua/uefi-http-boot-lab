@@ -1,0 +1,48 @@
+# LAB-04 · 同一份 GRUB，切换本地安装状态
+lab: LAB-04
+network:
+  dhcp:
+    bootFiles:
+      C1: {http: grubx64.efi}
+
+publish:
+  grubx64.efi:
+    grub: config/embedded.cfg
+    modules: [sleep, "true", serial, normal, efinet, net, http, part_gpt, fat, ext2, search,
+              search_label, loadenv, test, chain, linux, cat, configfile, echo, halt, reboot]
+  grub.cfg: {grubConfig: config/grub.cfg}
+  desired.cfg: {grubConfig: config/desired.cfg}
+
+machines:
+  C1:
+    firmware: {setup: paused-monitor}
+    memoryMiB: 1024
+    nic: {tap: tap1, mac: "52:54:00:42:00:01"}
+    bootOrder: [http]
+    disk: current
+
+# 分区边界以 MiB 表示，左闭右开。空盘只分配容量。每台机器写入自己的临时快照。
+storage:
+  format: raw
+  interface: virtio
+  snapshot: true
+  sizeMiB: 96
+  partitionTable: gpt
+  esp:
+    startMiB: 1
+    endMiB: 33
+    filesystem: fat16
+    label: LABESP
+    loader: /EFI/BOOT/BOOTX64.EFI
+    source: src/one.c
+  system:
+    startMiB: 33
+    endMiB: 95
+    filesystem: ext4
+    label: LABSYS
+    stateFile: /etc/boot-lab/installation.env
+  disks:
+    empty: {blank: true}
+    current: {grubEnv: {device_role: gamma, installed_version: "2.0.0", install_status: complete}}
+    outdated: {grubEnv: {device_role: gamma, installed_version: "1.0.0", install_status: complete}}
+    broken: {grubEnv: {device_role: gamma, installed_version: "2.0.0", install_status: installing}}

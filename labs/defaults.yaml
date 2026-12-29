@@ -1,0 +1,52 @@
+# 各实验共享的环境。实验和单台机器只声明差异。
+hostUser: mahua
+platform:
+  machine: q35
+  accelerator: kvm
+  cpu: host
+  video: VGA
+  display: none
+  serial: mon:stdio
+  defaultDevices: false
+  reboot: false
+
+network:
+  bridge: br0
+  address: 192.0.2.1/24
+  httpPort: 80
+  dhcp:
+    enabled: true
+    pool: [192.0.2.101, 192.0.2.150]
+    lease: 10m
+    logDhcp: true
+    suppressOptions: [3, 6]
+    matches:
+      web:
+        vendorClass: HTTPClient
+        noOverride: true
+        forceOptions: {60: HTTPClient}
+      pxe: {vendorClass: PXEClient}
+    bootTags:
+      http: [web]
+      pxe: [pxe]
+
+machineDefaults:
+  vcpus: 1
+  memoryMiB: 512
+  disk: null
+  firmware:
+    type: ovmf
+    code: firmware/OVMF_CODE_4M.fd
+    template: firmware/OVMF_VARS_4M.fd
+    setup: paused-serial
+  nic:
+    model: virtio-net-pci
+    rom: null
+    disableLegacy: null
+    pciSlot: 5
+    ipv4: dhcp
+
+# 路径相对各实验目录；只继承实际引用的二进制摘要。
+sha256:
+  firmware/OVMF_CODE_4M.fd: ad23261d43116abc3747d59a7837fbf578c9586a8993f4eeba064cd07eccb083
+  firmware/OVMF_VARS_4M.fd: 5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e

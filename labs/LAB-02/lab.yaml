@@ -1,0 +1,22 @@
+# LAB-02 · 固件 URL 与 DHCP 启动文件故意交叉
+lab: LAB-02
+network:
+  dhcp:
+    bootFiles:
+      C1: {http: two.efi, pxe: two.efi}
+      C2: {http: one.efi, pxe: one.efi}
+
+publish:
+  one.efi: {efi: src/one.c}
+  two.efi: {efi: src/two.c}
+
+# uri 从固件读取 URL，http 和 pxe 从 DHCP 取得 HTTP 或 TFTP 目标。
+machines:
+  C1:
+    nic: {tap: tap1, mac: "52:54:00:42:00:01"}
+    bootOrder: [uri, http, pxe]
+    httpBootUrl: http://192.0.2.1/one.efi
+  C2:
+    nic: {tap: tap2, mac: "52:54:00:42:00:02"}
+    bootOrder: [uri, http, pxe]
+    httpBootUrl: http://192.0.2.1/two.efi

@@ -1,0 +1,21 @@
+# LAB-03 · Delta 机器执行 Gamma 身份检查
+lab: LAB-03
+network:
+  dhcp:
+    bootFiles:
+      C1: {http: gamma.efi}
+
+publish:
+  gamma.efi: {efi: src/gamma.c}
+
+machines:
+  C1:
+    nic:
+      tap: tap1
+      mac: "52:54:00:42:00:01"
+    bootOrder: [http]
+    smbios:
+      manufacturer: Lab
+      product: Delta
+      serial: DELTA-001
+      uuid: 51230000-1234-4123-8123-000000000001

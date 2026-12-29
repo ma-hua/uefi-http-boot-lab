@@ -1,0 +1,62 @@
+lab: LAB-05
+services:
+  http:
+    provider: services/registry.py
+    config:
+      initialScript: default.ipxe
+      maintenanceScript: maintenance.ipxe
+      products:
+        Gamma: {role: gamma, script: gamma.ipxe}
+        Delta: {role: delta, script: delta.ipxe}
+platform:
+  display: gtk
+
+network:
+  dhcp:
+    matches:
+      ipxe: {userClass: iPXE}
+      x64: {clientArch: 7}
+    bootTags:
+      ipxe: [ipxe]
+      pxe: [pxe, x64, "!ipxe"]
+    bootRules:
+      ipxe: entry.ipxe
+      pxe: snponly.efi
+
+publish:
+  one.efi: {efi: src/one.c}
+  snponly.efi: {prebuiltEfi: optional/snponly.efi}
+  entry.ipxe: {ipxe: config/entry.ipxe}
+  default.ipxe: {ipxe: config/default.ipxe, renderer: service}
+  gamma.ipxe: {ipxe: config/gamma.ipxe}
+  delta.ipxe: {ipxe: config/delta.ipxe}
+  maintenance.ipxe: {ipxe: config/maintenance.ipxe}
+
+machines:
+  C1:
+    nic: {tap: tap1, mac: "52:54:00:42:00:01"}
+    bootOrder: [uri]
+    httpBootUrl: http://192.0.2.1/one.efi
+  C2:
+    firmware:
+      type: seabios
+      image: firmware/bios-256k.bin
+      bootDevices: [network]
+      menu: firmware-default
+      serialPort: 0x3F8
+    nic:
+      tap: tap2
+      mac: "52:54:00:42:00:02"
+      rom: firmware/pxe-virtio.rom
+      disableLegacy: true
+    bootOrder: [ipxe]
+    smbios: {manufacturer: Lab, product: Gamma, serial: GAMMA-002, uuid: 51230000-1234-4123-8123-000000000002}
+  C3:
+    nic: {tap: tap3, mac: "52:54:00:42:00:03"}
+    bootOrder: [pxe]
+    smbios: {manufacturer: Lab, product: Delta, serial: DELTA-003, uuid: 51230000-1234-4123-8123-000000000003}
+
+sha256:
+  firmware/bios-256k.bin: 8f27163afee12e1334fa44b108a4bcce81ec06fb3261fbaa8e2543933933f110
+  firmware/pxe-virtio.rom: 866670fef47ba75834ad5dfb833f862d2585373db242a96773e68e023e5ccba3
+  optional/snponly.efi: e5a627adfb544c1581cd8ff257d8f952fb860abeedd6a8f21257b967896c9ddb

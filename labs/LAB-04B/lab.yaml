@@ -1,0 +1,59 @@
+# LAB-04B · 同一块样本盘，两个固定 URL，两套本地决策
+lab: LAB-04B
+network:
+  dhcp:
+    bootFiles: {}  # 不按 MAC 分组，不发启动文件
+
+publish:
+  gamma/boot.efi:
+    grub: config/gamma.cfg
+    modules: &bootModules [sleep, "true", serial, normal, efinet, net, http, part_gpt, fat, ext2, search,
+              search_label, loadenv, test, chain, linux, cat, configfile, echo, halt, reboot]
+  delta/boot.efi: {grub: config/delta.cfg, modules: *bootModules}
+
+machineDefaults:
+  firmware: {setup: paused-monitor}
+  memoryMiB: 1024
+  disk: recovery
+
+machines:
+  C1:
+    nic: {tap: tap1, mac: "52:54:00:42:00:01"}
+    bootOrder: [uri]
+    httpBootUrl: http://192.0.2.1/gamma/boot.efi
+  C2:
+    nic: {tap: tap2, mac: "52:54:00:42:00:02"}
+    bootOrder: [uri]
+    httpBootUrl: http://192.0.2.1/delta/boot.efi
+
+# 分区边界以 MiB 表示，左闭右开。空盘只分配容量。每台机器写入自己的临时快照。
+storage:
+  format: raw
+  interface: virtio
+  snapshot: true
+  sizeMiB: 96
+  partitionTable: gpt
+  esp:
+    startMiB: 1
+    endMiB: 33
+    filesystem: fat16
+    label: LABESP
+    loader: /EFI/BOOT/BOOTX64.EFI
+    source: src/one.c
+  system:
+    startMiB: 33
+    endMiB: 95
+    filesystem: ext4
+    label: LABSYS
+    stateFile: /etc/boot-lab/installation.env
+  disks:
+    empty: {blank: true}
+    current: {grubEnv: {device_role: gamma, installed_version: "2.0.0", install_status: complete}}
+    outdated: {grubEnv: {device_role: gamma, installed_version: "1.0.0", install_status: complete}}
+    broken: {grubEnv: {device_role: gamma, installed_version: "2.0.0", install_status: installing}}
+    recovery:
+      copyOf: outdated
+      espFiles: {recovery.flag: "recovery.flag\n"}
+    factory-reset:
+      copyOf: outdated
+      espFiles: {factory-reset.flag: "factory-reset.flag\n"}

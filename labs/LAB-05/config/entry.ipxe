@@ -1,0 +1,7 @@
+#!ipxe
+set base http://@SERVER@
+set identity ${net0/mac}/${product}/${serial}
+chain ${base}/lookup/${identity} && exit || goto failed
+:failed
+echo STOP - lookup or boot failed
+sleep 3600
