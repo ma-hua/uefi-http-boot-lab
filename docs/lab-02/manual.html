@@ -98,7 +98,7 @@ figcaption{font-weight:bold;margin-bottom:8px}.diagram{overflow-x:auto}
 <table><tr><th>客户机 / MAC</th><th>固件 URI 入口</th><th>DHCP HTTP / PXE 启动文件</th><th>默认顺序</th></tr>
 <tr><td>C1<br>52:54:00:42:00:01</td><td>http://192.0.2.1/one.efi</td><td>two.efi</td><td>uri → http → pxe</td></tr>
 <tr><td>C2<br>52:54:00:42:00:02</td><td>http://192.0.2.1/two.efi</td><td>one.efi</td><td>uri → http → pxe</td></tr></table>
-<p><a href="../../labs/infra/model.py">校验与 DHCP</a>　<a href="../../labs/infra/firmware.py">UEFI 编码</a>　<a href="../../labs/infra/build.py">镜像构建</a>　<a href="../../labs/infra/lab.py">QEMU 启动</a>　<a href="../../labs/LAB-02/evidence/">证据目录</a></p>
+<p><a href="../../labs/infra/src/config/model.py">校验与 DHCP</a>　<a href="../../labs/infra/src/providers/firmware.py">UEFI 编码</a>　<a href="../../labs/infra/src/orchestration/build.py">镜像构建</a>　<a href="../../labs/infra/src/lab.py">QEMU 启动</a>　<a href="../../labs/LAB-02/evidence/">证据目录</a></p>
 
 <h2 id="start">02　构建与启动</h2>
 <p>先预览启动计划；此命令只读取声明和输入文件。<code>--commands</code> 还会显示 QEMU 参数与 dnsmasq 配置。</p>
@@ -127,7 +127,7 @@ sudo bash labs/LAB-02/lab.sh C1 --boot pxe</pre>
 
 <h3>先选入口，再取得文件</h3>
 <p>每台机器的 UEFI Boot Manager 按固件变量 <code>BootOrder</code> 选择启动项；<code>Boot####</code> 中记录该入口的设备路径。选择入口后，固件才按它的方式读取固定 URI，或使用 DHCP 提供的启动信息。DHCP 可以提供地址和文件信息，但不会自动决定客户机的 BootOrder。</p>
-<p>本实验的 <code>--boot</code> 将指定入口排到首位，其他已声明入口仍按原顺序保留。例如 <code>--boot http</code> 的顺序是 <code>http → uri → pxe</code>；<code>--boot pxe</code> 是 <code>pxe → uri → http</code>。构建时为各首选项生成固件变量模板，普通启动复制对应模板，并不修改 DHCP 规则或永久修改下一次普通启动的变量。对应实现见 <a href="../../labs/infra/resolve.py">启动顺序解析</a>、<a href="../../labs/infra/firmware.py">BootOrder 编码</a>和<a href="../../labs/infra/runtime.py">客户端启动</a>。</p>
+<p>本实验的 <code>--boot</code> 将指定入口排到首位，其他已声明入口仍按原顺序保留。例如 <code>--boot http</code> 的顺序是 <code>http → uri → pxe</code>；<code>--boot pxe</code> 是 <code>pxe → uri → http</code>。构建时为各首选项生成固件变量模板，普通启动复制对应模板，并不修改 DHCP 规则或永久修改下一次普通启动的变量。对应实现见 <a href="../../labs/infra/src/config/resolve.py">启动顺序解析</a>、<a href="../../labs/infra/src/providers/firmware.py">BootOrder 编码</a>和<a href="../../labs/infra/src/orchestration/runtime.py">客户端启动</a>。</p>
 <p>如果首选项失败，固件可能尝试后续项；一次性启动选择等固件机制也可能影响实际入口。因此判断结果时应对照实际 <code>Boot####</code>、串口和服务日志，而不只看命令参数。</p>
 
 <details><summary>复核本次证据与迁移资源</summary>

@@ -6,11 +6,9 @@ from pathlib import Path
 
 import yaml
 
-from declarations import Lab, Machine, MachineName, Network, Ovmf
-from network import render_dhcp
-from resolve import ResolvedLab, resolve, resolve_network
-from schema import Loader, bind, require
-from service import hook
+from config.declarations import Lab, Ovmf
+from config.resolve import ResolvedLab, resolve
+from config.schema import Loader, bind, require
 
 DEFAULTS = Path("../defaults.yaml")
 
@@ -44,7 +42,7 @@ def firmware_inputs(spec: Lab) -> set[str]:
 
 
 def binary_inputs(lab: ResolvedLab) -> set[str]:
-    return firmware_inputs(lab.spec) | {str(a.source) for a in lab.assets.values() if a.kind == "file"}
+    return firmware_inputs(lab.spec) | {str(a.source) for a in lab.assets.values() if a.copy_verbatim}
 
 
 def verify_sources(lab: ResolvedLab):
@@ -91,22 +89,15 @@ def expand(defaults: dict, local: dict) -> dict:
     return data
 
 
-def resolve_config(data: dict, root: Path = Path(".")) -> ResolvedLab:
-    lab = resolve(bind(Lab, data))
-    if lab.spec.services:
-        hook(lab.spec, "validate", {
-            "machines": data["machines"],
-            "dhcp": data["network"]["dhcp"],
-            "assets": {name: asset.kind for name, asset in lab.assets.items()},
-        }, root)
-    return lab
+def resolve_config(data: dict) -> ResolvedLab:
+    return resolve(bind(Lab, data))
 
 
 def declaration(path=Path("lab.yaml")) -> tuple[dict, ResolvedLab]:
     defaults = yaml.load((path.parent / DEFAULTS).read_text(encoding="utf-8"), Loader=Loader)
     local = yaml.load(path.read_text(encoding="utf-8"), Loader=Loader)
     data = expand(defaults, local)
-    lab = resolve_config(data, path.parent)
+    lab = resolve_config(data)
     required = binary_inputs(lab)
     # 公共摘要是候选集；实验自己声明的多余摘要仍然视为错误。
     pins = {k: v for k, v in lab.spec.sha256.items() if k in required or k in local.get("sha256", {})}
@@ -126,42 +117,7 @@ def resolved_yaml(data: dict) -> str:
     return yaml.safe_dump(data, sort_keys=False, allow_unicode=True)
 
 
-def validate(cfg) -> ResolvedLab:
+def validate(cfg: dict) -> ResolvedLab:
     lab = resolve_config(cfg)
     verify_sources(lab)
     return lab
-
-
-def load_lab() -> ResolvedLab:
-    _, lab = declaration()
-    verify_sources(lab)
-    return lab
-
-
-# 保留旧接口，调用者可修改展开后的字典再校验。
-def load():
-    cfg, lab = declaration()
-    verify_sources(lab)
-    return cfg
-
-
-def resolved(cfg) -> ResolvedLab:
-    return cfg if isinstance(cfg, ResolvedLab) else resolve_config(cfg)
-
-
-def target(cfg, name, mode):
-    lab = resolved(cfg)
-    if mode == "ipxe" and lab.network.ipxe_url:
-        return lab.network.ipxe_url
-    return lab.entries[name][mode].url
-
-
-def endpoint(cfg):
-    return resolve_network(bind(Network, cfg["network"])).endpoint
-
-
-def dhcp_config(cfg):
-    """旧调用者可以只传网络声明。按能力分派时不需要机器列表。"""
-    plan = resolve_network(bind(Network, cfg["network"]))
-    machines = bind(dict[MachineName, Machine], cfg.get("machines", {}), "machines")
-    return render_dhcp(plan, machines)

@@ -3,8 +3,9 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import get_args
 
-from declarations import ComPort, Lab, Ovmf, SeaBios
-from firmware import serial_file
+from config.declarations import ComPort, Lab, Ovmf, SeaBios
+from providers.firmware import serial_file
+from config.resolve import Selection
 
 
 def bios_boot(fw: SeaBios) -> str:
@@ -17,9 +18,9 @@ def bios_boot(fw: SeaBios) -> str:
     return ",".join(options)
 
 
-def command(cfg: Lab, name, disk, var, setup=False, headless=False):
+def command(cfg: Lab, selection: Selection, var, setup=False, headless=False):
     """plan --commands 与真正的启动命令共用此函数。"""
-    p = cfg.platform_for(name)
+    name, disk, p = selection.name, selection.disk, selection.platform
     m = cfg.machines[name]
     nic = m.nic
     fw = m.firmware

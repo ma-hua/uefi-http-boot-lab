@@ -1,9 +1,17 @@
 """从同一份解析结果生成 dnsmasq 配置和隔离网络。"""
 import subprocess
 
-from declarations import CapabilityDhcp, DhcpMode, Machine
-from resolve import NetworkPlan, ResolvedLab
-from schema import require
+if __name__ == "__main__":
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from config.declarations import CapabilityDhcp, DhcpMode, Machine
+from config.resolve import NetworkPlan, ResolvedLab
+from config.schema import require
+
+
+HTTP_READY = "HTTP ready"
 
 
 def dhcp_config(lab: ResolvedLab) -> str:
@@ -52,7 +60,7 @@ def render_dhcp(plan: NetworkPlan, machines: dict[str, Machine]) -> str:
         if not dhcp.bootFiles.keys() <= machines.keys():
             raise ValueError("按 MAC 分派需要对应的机器声明")
         for name, files in dhcp.bootFiles.items():
-            tag = dhcp.mac_tag(name)
+            tag = dhcp.mac_tag(name, machines[name].nic.mac)
             lines.append(f"dhcp-mac=set:{tag},{machines[name].nic.mac}")
             for mode, filename in files.items():
                 boot(mode, filename, tag)
@@ -85,7 +93,7 @@ def serve_http(address: str, user: str, port: int, extension: str | None = None)
     account = pwd.getpwnam(user)
     from functools import partial
     import json
-    from service import provider
+    from providers.service import provider
 
     handler = partial(http.server.SimpleHTTPRequestHandler, directory="build/www")
     with http.server.ThreadingHTTPServer((address, port), handler) as httpd:
@@ -97,11 +105,9 @@ def serve_http(address: str, user: str, port: int, extension: str | None = None)
             module = provider(spec["provider"])
             require(callable(module.get("configure_http")), "HTTP 扩展缺少 configure_http")
             module["configure_http"](httpd, spec["config"])
-        print("HTTP ready", httpd.server_address, flush=True)
+        print(HTTP_READY, httpd.server_address, flush=True)
         httpd.serve_forever()
 
 
 if __name__ == "__main__":
-    import sys
-
     serve_http(sys.argv[1], sys.argv[2], int(sys.argv[3]), *sys.argv[4:])

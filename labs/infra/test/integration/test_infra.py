@@ -1,4 +1,4 @@
-"""在所有实验构建后运行 python3 -B labs/test_infra.py。无需 root、网络或虚拟机。"""
+"""在所有实验构建后运行 python3 -B labs/infra/test/integration/test_infra.py。无需 root、网络或虚拟机。"""
 from copy import deepcopy
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
@@ -12,14 +12,15 @@ import unittest
 
 import yaml
 
-ROOT = Path(__file__).resolve().parent
-sys.path.insert(0, str(ROOT / "infra"))
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "infra" / "src"))
 
-import build
-import firmware
-import lab
-import model
-import service
+from orchestration import build
+from providers import firmware
+from providers import qemu
+from providers.network import dhcp_config, render_dhcp
+from config import model
+from providers import service
 
 
 class LabTests(unittest.TestCase):
@@ -28,39 +29,42 @@ class LabTests(unittest.TestCase):
 
     def open_lab(self, name):
         os.chdir(ROOT / name)
-        return model.load()
+        data, lab = model.declaration()
+        service.validate(lab, data)
+        model.verify_sources(lab)
+        return data, lab
 
     def test_all_inputs_and_images(self):
         for path in sorted(ROOT.glob("LAB-*")):
             with self.subTest(lab=path.name):
-                cfg = self.open_lab(path.name)
-                build.check(cfg, readback=True)
+                cfg, lab = self.open_lab(path.name)
+                build.check(lab, readback=True)
                 preview = subprocess.check_output(["bash", "lab.sh", "plan", "--resolved"])
                 self.assertEqual(preview, Path("build/resolved.yaml").read_bytes())
                 self.assertEqual(yaml.safe_load(preview), cfg)
                 for name, m in cfg["machines"].items():
-                    args = lab.qemu(cfg, name, m["disk"], "vars.fd")
+                    args = qemu.command(lab.spec, lab.selection(name), "vars.fd")
                     self.assertIn("mac=" + m["nic"]["mac"], " ".join(args))
                     self.assertEqual(args[args.index("-m") + 1], str(m["memoryMiB"]))
                     if m["disk"]:
                         self.assertIn("snapshot=on", " ".join(args))
 
     def test_boot_sources(self):
-        cfg = self.open_lab("LAB-02")
-        m = cfg["machines"]["C1"]
-        self.assertEqual(firmware.boot_order(m, "pxe"), ["pxe", "uri", "http"])
-        data = firmware.records(cfg["lab"], m, "pxe")
+        cfg, lab = self.open_lab("LAB-02")
+        m = lab.spec.machines["C1"]
+        self.assertEqual(lab.selection("C1", "pxe").order, ["pxe", "uri", "http"])
+        data = {v.name: v.data for v in firmware.records(cfg["lab"], m, "pxe")}
         self.assertEqual(data["BootOrder"], bytes.fromhex("020100010101"))
-        self.assertIn(m["httpBootUrl"].encode(), data["Boot0100"])
+        self.assertIn(m.httpBootUrl.encode(), data["Boot0100"])
         self.assertNotIn(b"http://", data["Boot0101"])
-        self.assertIn("two.efi", model.target(cfg, "C1", "http"))
-        self.assertIn("two.efi", model.target(cfg, "C1", "pxe"))
-        cfg = self.open_lab("LAB-03")
-        self.assertIn("serial=DELTA-001", " ".join(lab.qemu(cfg, "C1", None, "vars.fd")))
+        self.assertIn("two.efi", lab.entries["C1"]["http"].url)
+        self.assertIn("two.efi", lab.entries["C1"]["pxe"].url)
+        _, lab = self.open_lab("LAB-03")
+        self.assertIn("serial=DELTA-001", " ".join(qemu.command(lab.spec, lab.selection("C1"), "vars.fd")))
 
     def test_mixed_boot(self):
-        cfg = self.open_lab("LAB-05")
-        lines = model.dhcp_config(cfg).splitlines()
+        cfg, lab = self.open_lab("LAB-05")
+        lines = dhcp_config(lab).splitlines()
         self.assertFalse(any("dhcp-mac" in line or "tag:C" in line for line in lines))
         self.assertIn("dhcp-userclass=set:ipxe,iPXE", lines)
         self.assertIn("dhcp-vendorclass=set:pxe,PXEClient", lines)
@@ -69,23 +73,23 @@ class LabTests(unittest.TestCase):
         self.assertEqual([line for line in lines if line.startswith("dhcp-boot=")], [
             "dhcp-boot=tag:ipxe,http://192.0.2.1/entry.ipxe",
             "dhcp-boot=tag:pxe,tag:x64,tag:!ipxe,snponly.efi,,192.0.2.1"])
-        self.assertEqual(model.dhcp_config(cfg), model.dhcp_config({"network": cfg["network"]}))
+        self.assertEqual(dhcp_config(lab), render_dhcp(lab.network, {}))
         mixed = deepcopy(cfg)
         mixed["network"]["dhcp"]["bootFiles"] = {}
         with self.assertRaises(ValueError):
             model.validate(mixed)
-        bios = " ".join(lab.qemu(cfg, "C2", None, None))
+        bios = " ".join(qemu.command(lab.spec, lab.selection("C2"), None))
         self.assertNotIn("pflash", bios)
         self.assertIn("-boot order=n ", bios)
         self.assertEqual(Path("build/vars/C2-sercon.bin").read_bytes(),
                          cfg["machines"]["C2"]["firmware"]["serialPort"].to_bytes(2, "little"))
         self.assertIn("pxe-virtio.rom,disable-legacy=on", bios)
-        self.assertIn("romfile=,", " ".join(lab.qemu(cfg, "C3", None, "vars.fd")))
-        self.assertEqual({path.name for path, _, _ in build.boot_images(cfg, Path("build"))},
+        self.assertIn("romfile=,", " ".join(qemu.command(lab.spec, lab.selection("C3"), "vars.fd")))
+        self.assertEqual({path.name for path, _, _ in build.boot_images(lab, Path("build"))},
                          {"C1-uri.fd", "C3-pxe.fd"})
 
     def test_registration(self):
-        cfg = self.open_lab("LAB-05")
+        cfg, _ = self.open_lab("LAB-05")
         clients = {m["nic"]["mac"]: (m["smbios"]["product"], m["smbios"]["serial"])
                    for m in cfg["machines"].values() if "smbios" in m}
         mac = cfg["machines"]["C2"]["nic"]["mac"]
@@ -149,27 +153,28 @@ class LabTests(unittest.TestCase):
                 worker.join()
 
     def test_static_url_is_local(self):
-        cfg = self.open_lab("LAB-04B")
-        dhcp = model.dhcp_config(cfg)
+        cfg, lab = self.open_lab("LAB-04B")
+        dhcp = dhcp_config(lab)
         for forbidden in ("dhcp-mac", "dhcp-boot", "HTTPClient", "enable-tftp"):
             self.assertNotIn(forbidden, dhcp)
         for name, role in (("C1", "gamma"), ("C2", "delta")):
-            url = model.target(cfg, name, "uri")
+            url = lab.entries[name]["uri"].url
             self.assertTrue(url.endswith(f"/{role}/boot.efi"))
-            self.assertEqual(cfg["publish"][role + "/boot.efi"], {"grub": f"config/{role}.cfg"})
+            self.assertEqual(cfg["publish"][role + "/boot.efi"]["grub"], f"config/{role}.cfg")
+            self.assertIn("loadenv", lab.assets[role + "/boot.efi"].modules)
         self.assertNotEqual(model.digest("build/www/gamma/boot.efi"), model.digest("build/www/delta/boot.efi"))
         # 仅切换 C1 的 URI，其余机器和 DHCP 都应保持不变。
-        before = {p: records for p, _, records in build.boot_images(cfg, Path("build"))}
+        before = {p: records for p, _, records in build.boot_images(lab, Path("build"))}
         cfg["machines"]["C1"]["httpBootUrl"] = cfg["machines"]["C2"]["httpBootUrl"]
-        model.validate(cfg)
-        after = {p: records for p, _, records in build.boot_images(cfg, Path("build"))}
+        lab = model.validate(cfg)
+        after = {p: records for p, _, records in build.boot_images(lab, Path("build"))}
         self.assertEqual([p.name for p in before if before[p] != after[p]], ["C1-uri.fd"])
-        self.assertEqual(model.dhcp_config(cfg), dhcp)
+        self.assertEqual(dhcp_config(lab), dhcp)
 
     def test_invalid_inputs(self):
         with self.assertRaises(ValueError):
             yaml.load("C1: 1\nC1: 2", Loader=model.Loader)
-        cfg = self.open_lab("LAB-04B")
+        cfg, _ = self.open_lab("LAB-04B")
         for path, bad in [
             ("machines.C1.nic.mac", cfg["machines"]["C2"]["nic"]["mac"]),
             ("machines.C1.memoryMib", 512),
@@ -191,7 +196,7 @@ class LabTests(unittest.TestCase):
 
     def test_disk_contents(self):
         for lab_name in ("LAB-04", "LAB-04B"):
-            s = self.open_lab(lab_name)["storage"]
+            s = self.open_lab(lab_name)[0]["storage"]
             for name, spec in s["disks"].items():
                 with self.subTest(lab=lab_name, disk=name):
                     path = Path("build/disks") / (name + ".img")
@@ -204,10 +209,12 @@ class LabTests(unittest.TestCase):
                     esp = f"{path}@@{s['esp']['startMiB'] * build.MIB}"
                     listing = subprocess.check_output(["mdir", "-i", esp, "::/"], text=True)
                     self.assertIn(s["esp"]["label"], listing)
-                    for sample in s["disks"].values():
-                        if "marker" in sample:
-                            marker = sample["marker"]
-                            self.assertEqual(marker in listing, spec.get("marker") == marker)
+                    expected_files = spec.get("espFiles", {})
+                    for filename in {f for sample in s["disks"].values() for f in sample.get("espFiles", {})}:
+                        result = subprocess.run(["mtype", "-i", esp, "::/" + filename], capture_output=True)
+                        self.assertEqual(result.returncode == 0, filename in expected_files, filename)
+                        if filename in expected_files:
+                            self.assertEqual(result.stdout, expected_files[filename].encode("utf-8"))
                     subprocess.run(["mdir", "-i", esp, "::" + s["esp"]["loader"]],
                                    check=True, stdout=subprocess.DEVNULL)
                     state = s["disks"][spec.get("copyOf", name)]
@@ -221,9 +228,8 @@ class LabTests(unittest.TestCase):
                         actual = subprocess.check_output(
                             ["debugfs", "-R", "cat " + system["stateFile"], fs],
                             stderr=subprocess.DEVNULL, text=True).splitlines()
-                    for key, field in (("device_role", "role"), ("installed_version", "version"),
-                                       ("install_status", "status")):
-                        self.assertIn(key + "=" + state[field], actual)
+                    entries = [line for line in actual if not line.startswith("#") and "=" in line]
+                    self.assertCountEqual(entries, [f"{k}={v}" for k, v in state["grubEnv"].items()])
 
 
 if __name__ == "__main__":

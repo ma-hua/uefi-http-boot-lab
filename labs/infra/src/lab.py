@@ -8,24 +8,22 @@ from typing import get_args
 
 import yaml
 
-import build
-from model import declaration, resolved, resolved_yaml, verify_sources
-from declarations import BootMode
-from plan import plan
-from qemu import command
-from runtime import client, service_command, serve
-from schema import require
+from orchestration import build
+from providers import service
+from config.model import declaration, resolved_yaml, verify_sources
+from config.declarations import BootMode
+from orchestration.plan import plan
+from orchestration.runtime import client, service_command, serve
+from config.schema import require
 
 
-def qemu(cfg, *args, **kwargs):
-    """兼容使用原始声明的调用者。"""
-    return command(resolved(cfg).spec, *args, **kwargs)
+COMMANDS = ("plan", "build", "check", "server", "service", "run")
 
 
-def main():
+def parse_args(argv=None):
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", metavar="plan|build|check|server|service|C1|…")
-    parser.add_argument("--machine")
+    parser.add_argument("action", metavar="|".join((*COMMANDS, "<machine>")))
+    parser.add_argument("--machine", help="plan 筛选机器，run 启动指定机器")
     parser.add_argument("--commands", action="store_true")
     parser.add_argument("--resolved", action="store_true", help="plan：仅输出合并后的完整 YAML，无需导入固件")
     parser.add_argument("--boot", choices=get_args(BootMode))
@@ -35,33 +33,44 @@ def main():
     manual.add_argument("--resume", action="store_true")
     parser.add_argument("--headless", action="store_true")
     parser.add_argument("--no-dhcp", action="store_true")
-    args, extra = parser.parse_known_args()
+    args, extra = parser.parse_known_args(argv)
+    # 保留原有机器名简写，显式 run --machine 可启动与命令同名的机器。
+    if args.action not in (*COMMANDS, "inside"):
+        require(args.machine is None, "机器名不能重复指定")
+        args.machine, args.action = args.action, "run"
+    if args.action == "run":
+        require(args.machine, "run 需要 --machine 指定机器")
+    elif args.action != "plan":
+        require(args.machine is None, "--machine 仅用于 plan 或 run")
     if args.action != "service" and extra:
         parser.error(f"未知参数 {extra}")
+    return args, extra
+
+
+def main():
+    args, extra = parse_args()
     if args.resolved:
         options = (args.commands, args.machine, args.boot, args.disk,
                    args.setup, args.resume, args.headless, args.no_dhcp)
         require(args.action == "plan" and not any(options), "请单独使用 plan --resolved")
-        data, _ = declaration()
+    data, cfg = declaration()
+    service.validate(cfg, data)
+    if args.resolved:
         print(resolved_yaml(data), end="")
         return
-    data, cfg = declaration()
     verify_sources(cfg)
     machines = cfg.spec.machines
     action = args.action
     if action == "service":
         require(cfg.spec.services and extra, "需要已声明的 HTTP 扩展和服务命令")
-    if action not in ("plan", "build", "check", "server", "inside", "service") and action not in machines:
-        parser.error(f"未知命令或机器 {action}")
-    if args.machine is not None and args.machine not in machines:
-        parser.error(f"未知机器 {args.machine}")
+    require(args.machine is None or args.machine in machines, f"未知机器 {args.machine}")
     if action == "plan":
         require(not (args.setup or args.resume or args.headless), "固件交互和显示参数仅适用于客户端")
         plan(cfg, args)
         return
-    require(not (args.commands or args.machine), "--commands 和 --machine 用于 plan")
+    require(not args.commands, "--commands 用于 plan")
     require(not args.no_dhcp or action in ("server", "inside"), "--no-dhcp 用于 server")
-    if action not in machines:
+    if action != "run":
         require(not (args.setup or args.resume or args.headless or args.boot or args.disk), "客户端参数不适用")
     if action == "server":
         require(os.geteuid() == 0, "请使用 wsl -u root 启动")

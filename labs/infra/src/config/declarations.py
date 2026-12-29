@@ -5,8 +5,8 @@ from typing import Annotated, Literal
 Name = Annotated[str, r"[A-Za-z0-9_-]+"]
 Token = Annotated[str, r"[A-Za-z0-9_.-]+"]
 DeviceName = Annotated[str, r"[a-zA-Z][a-zA-Z0-9_-]{0,14}"]
-MachineName = Annotated[str, r"C[1-9][0-9]*"]
-DiskName = Annotated[str, r"[a-z0-9_-]+"]
+# 资源名也用于命令行参数、文件名和 QEMU 参数，不能是选项、路径或逗号分隔的子参数。
+ResourceName = Annotated[str, r"\w[\w.-]*"]
 RelativePath = Annotated[str, r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]*(/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)*"]
 Size = Annotated[int, range(1, 2**31)]
 BootMode = Literal["uri", "http", "pxe", "ipxe"]
@@ -94,11 +94,11 @@ class CapabilityDhcp(Dhcp):
 
 @dataclass(frozen=True)
 class PerMachineDhcp(Dhcp):
-    bootFiles: dict[MachineName, dict[Literal["http", "pxe"], RelativePath]]
-    macTags: dict[MachineName, Name] | None = None
+    bootFiles: dict[ResourceName, dict[DhcpMode, RelativePath]]
+    macTags: dict[ResourceName, Name] | None = None
 
-    def mac_tag(self, name: str) -> str:
-        return (self.macTags or {}).get(name, name)
+    def mac_tag(self, name: str, mac: str) -> str:
+        return (self.macTags or {}).get(name, "mac-" + mac.replace(":", "").lower())
 
 
 @dataclass(frozen=True)
@@ -156,7 +156,7 @@ class Machine:
     firmware: Ovmf | SeaBios
     nic: Nic
     bootOrder: list[BootMode]
-    disk: DiskName | None
+    disk: ResourceName | None
     httpBootUrl: str | None = None
     smbios: Smbios | None = None
     platform: PlatformOverrides | None = None
@@ -170,6 +170,7 @@ class Efi:
 @dataclass(frozen=True)
 class Grub:
     grub: RelativePath
+    modules: list[Name] | None = None
 
 
 @dataclass(frozen=True)
@@ -177,7 +178,28 @@ class File:
     file: RelativePath
 
 
-Recipe = Efi | Grub | File
+@dataclass(frozen=True)
+class GrubConfig:
+    grubConfig: RelativePath
+
+
+@dataclass(frozen=True)
+class Ipxe:
+    ipxe: RelativePath
+    renderer: Literal["service"] | None = None
+
+
+@dataclass(frozen=True)
+class PrebuiltEfi:
+    prebuiltEfi: RelativePath
+
+
+@dataclass(frozen=True)
+class BiosPxe:
+    biosPxe: RelativePath
+
+
+Recipe = Efi | Grub | GrubConfig | Ipxe | PrebuiltEfi | BiosPxe | File
 
 
 @dataclass(frozen=True)
@@ -186,19 +208,18 @@ class BlankDisk:
 
 
 @dataclass(frozen=True)
-class InstalledDisk:
-    role: Token
-    version: Token
-    status: Token
+class GrubDisk:
+    grubEnv: dict[Annotated[str, r"[A-Za-z_][A-Za-z0-9_]*"], Token]
 
 
 @dataclass(frozen=True)
 class CloneDisk:
-    copyOf: DiskName
-    marker: Annotated[str, r"[a-z0-9_-]+\.flag"]
+    copyOf: ResourceName
+    # ESP 根目录的 UTF-8 文本文件，内容按声明原样写入。
+    espFiles: dict[Annotated[str, r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*"], str]
 
 
-Disk = BlankDisk | InstalledDisk | CloneDisk
+Disk = BlankDisk | GrubDisk | CloneDisk
 
 
 @dataclass(frozen=True)
@@ -215,16 +236,16 @@ class Partition:
 @dataclass(frozen=True)
 class Esp(Partition):
     filesystem: Literal["fat16"]
-    label: Literal["LABESP"]
-    loader: Literal["/EFI/BOOT/BOOTX64.EFI"]
+    label: Annotated[str, r"[A-Z0-9_-]{1,11}"]
+    loader: Annotated[str, r"(/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)+"]
     source: RelativePath
 
 
 @dataclass(frozen=True)
 class SystemPartition(Partition):
     filesystem: Literal["ext4"]
-    label: Literal["LABSYS"]
-    stateFile: Literal["/etc/boot-lab/installation.env"]
+    label: Annotated[str, r"[A-Za-z0-9_-]{1,16}"]
+    stateFile: Annotated[str, r"(/[A-Za-z0-9_-][A-Za-z0-9_.-]*)+"]
 
 
 @dataclass(frozen=True)
@@ -236,7 +257,7 @@ class Storage:
     partitionTable: Literal["gpt"]
     esp: Esp
     system: SystemPartition
-    disks: dict[DiskName, Disk]
+    disks: dict[ResourceName, Disk]
 
 
 @dataclass(frozen=True)
@@ -246,7 +267,7 @@ class Lab:
     platform: Platform
     network: Network
     publish: dict[RelativePath, Recipe]
-    machines: dict[MachineName, Machine]
+    machines: dict[ResourceName, Machine]
     sha256: dict[RelativePath, Annotated[str, r"[0-9a-f]{64}"]]
     storage: Storage | None = None
     services: Services | None = None

@@ -3,9 +3,10 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from declarations import BlankDisk, Storage
-from publish import compile_efi
-from resolve import DiskImage
+from config.declarations import BlankDisk, Storage
+from providers.publish import compile_efi
+from config.resolve import DiskImage
+from config.schema import require
 
 MIB = 1024**2
 
@@ -38,7 +39,9 @@ def disks(s: Storage, images: dict[str, DiskImage], dest: Path, temp: Path):
     compile_efi(esp.source, loader)
     image(fat, esp.size_mib)
     run("mformat", "-i", fat, "-v", esp.label, "::")
-    run("mmd", "-i", fat, "::/EFI", "::/EFI/BOOT")
+    for parent in reversed(Path(esp.loader).parents):
+        if parent != Path("/"):
+            run("mmd", "-i", fat, "::" + str(parent))
     run("mcopy", "-i", fat, loader, "::" + esp.loader)
     embed(base, fat, esp.startMiB)
 
@@ -47,25 +50,27 @@ def disks(s: Storage, images: dict[str, DiskImage], dest: Path, temp: Path):
     env.parent.mkdir(parents=True)
     for name, sample in images.items():
         disk = dest / (name + ".img")
+        require(not disk.exists(), f"磁盘输出路径冲突 {disk}")
         spec = sample.base
         if isinstance(spec, BlankDisk):
             image(disk, s.sizeMiB)
-        elif not sample.marker:
+        elif sample.esp_files is None:
             run("grub-editenv", env, "create")
-            run("grub-editenv", env, "set", "device_role=" + spec.role,
-                "installed_version=" + spec.version, "install_status=" + spec.status)
+            run("grub-editenv", env, "set", *(f"{k}={v}" for k, v in spec.grubEnv.items()))
             fs = temp / "system"
             image(fs, system.size_mib)
             run("mkfs." + system.filesystem, "-q", "-F", "-L", system.label, "-d", root, fs)
             shutil.copyfile(base, disk)
             embed(disk, fs, system.startMiB)
 
-    # 第二遍复制完整父盘，只往 ESP 写标记。YAML 中样本顺序不影响结果。
+    # 所有父盘就绪后再克隆。空映射表示仅复制，不写附加文件。
     for name, sample in images.items():
-        if sample.marker:
-            disk = dest / (name + ".img")
-            shutil.copyfile(dest / (sample.parent + ".img"), disk)
-            marker = sample.marker
-            flag = temp / "flag"
-            flag.write_text(marker + "\n")
-            run("mcopy", "-i", f"{disk}@@{esp.startMiB * MIB}", flag, "::/" + marker)
+        if sample.esp_files is None:
+            continue
+        disk = dest / (name + ".img")
+        require(not disk.exists(), f"磁盘输出路径冲突 {disk}")
+        shutil.copyfile(dest / (sample.parent + ".img"), disk)
+        source = temp / "esp-file"
+        for filename, content in sample.esp_files.items():
+            source.write_bytes(content.encode("utf-8"))
+            run("mcopy", "-i", f"{disk}@@{esp.startMiB * MIB}", source, "::/" + filename)

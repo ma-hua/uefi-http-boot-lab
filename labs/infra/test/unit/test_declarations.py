@@ -1,30 +1,30 @@
-"""在 labs/infra 中运行 python3 -B -m unittest discover -s tests。无需构建或 root。"""
+"""在 labs/infra 中运行 PYTHONPATH=src python3 -B -m unittest discover -s test/unit。无需构建或 root。"""
 from pathlib import Path
-from contextlib import redirect_stdout
-from io import StringIO
 import shutil
-import struct
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
-from uuid import UUID
 
 import yaml
 
-import firmware
-from declarations import CloneDisk, InstalledDisk, Lab
-from model import expand, read_yaml, resolve_config
-from network import dhcp_config
-from qemu import command
-from service import hook
-from resolve import resolve
-from schema import Loader, bind
+from config.declarations import CloneDisk, GrubDisk, Lab, Storage
+from config.model import expand, read_yaml, resolve_config
+from providers.network import dhcp_config, render_dhcp
+from providers.qemu import command
+from providers.service import hook, validate
+from config.resolve import disk_images, resolve
+from config.schema import Loader, bind
 
-LABS = Path(__file__).resolve().parents[2]
+LABS = Path(__file__).resolve().parents[3]
 
 
 def declaration(name):
     return read_yaml(LABS / name / "lab.yaml")
+
+
+def checked_lab(data, root):
+    lab = resolve_config(data)
+    validate(lab, data, root)
+    return lab
 
 
 class DeclarationTests(unittest.TestCase):
@@ -98,17 +98,50 @@ class DeclarationTests(unittest.TestCase):
         spec = bind(Lab, data)
         self.assertIsInstance(spec.storage.disks["recovery"], CloneDisk)
         image = resolve(spec).disks["recovery"]
-        self.assertIsInstance(image.base, InstalledDisk)
-        self.assertEqual(image.base.version, "1.0.0")
-        self.assertEqual(image.marker, "recovery.flag")
+        self.assertIsInstance(image.base, GrubDisk)
+        self.assertEqual(image.base.grubEnv["installed_version"], "1.0.0")
+        self.assertEqual(image.esp_files, {"recovery.flag": "recovery.flag\n"})
+
+    def test_disk_content_constraints(self):
+        storage = declaration("LAB-04B")["storage"]
+        disks = storage["disks"]
+        for recipe in (
+            {"grubEnv": {}}, {"grubEnv": {"bad=key": "a"}}, {"grubEnv": {"key": "a\nb"}},
+            {"copyOf": "empty", "espFiles": {}}, {"copyOf": "factory-reset", "espFiles": {}},
+            {"copyOf": "current", "espFiles": {"a": "", "A": ""}},
+            {"copyOf": "current", "espFiles": {"../outside": ""}},
+            {"copyOf": "current", "espFiles": {"efi": ""}},
+        ):
+            with self.subTest(recipe=recipe), self.assertRaises(ValueError):
+                disks["recovery"] = recipe
+                disk_images(bind(Storage, storage))
+        disks["recovery"] = {"copyOf": "current", "espFiles": {}}
+        self.assertEqual(disk_images(bind(Storage, storage))["recovery"].esp_files, {})
+        for path in ("relative", "/../file", "/etc/../../file", "//file"):
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "stateFile"):
+                storage["system"]["stateFile"] = path
+                bind(Storage, storage)
+
+    def test_custom_disk_content(self):
+        storage = declaration("LAB-04")["storage"]
+        storage["esp"]["label"] = "BOOT"
+        storage["system"].update(label="DATA", stateFile="/config/build.env")
+        storage["disks"] = {
+            "copy": {"copyOf": "base", "espFiles": {"note.txt": "ok", "region": "north\n"}},
+            "base": {"grubEnv": {"build_id": "v3"}},
+        }
+        copy = disk_images(bind(Storage, storage))["copy"]
+        self.assertEqual(copy.base.grubEnv, {"build_id": "v3"})
+        self.assertEqual(copy.esp_files, {"note.txt": "ok", "region": "north\n"})
 
     def test_publish_interpretation(self):
         lab = resolve(bind(Lab, declaration("LAB-04")))
         self.assertTrue(lab.assets["grub.cfg"].requires_grub)
-        self.assertFalse(lab.assets["grub.cfg"].bootable)
-        self.assertTrue(lab.assets["grubx64.efi"].bootable)
+        self.assertFalse(lab.assets["grub.cfg"].efi_bootable)
+        self.assertTrue(lab.assets["grubx64.efi"].efi_bootable)
         mixed = resolve(bind(Lab, declaration("LAB-05")))
-        self.assertEqual(mixed.assets["snponly.efi"].kind, "file")
+        self.assertEqual(mixed.assets["snponly.efi"].kind, "prebuiltEfi")
+        self.assertTrue(mixed.assets["snponly.efi"].copy_verbatim)
         self.assertEqual(mixed.assets["entry.ipxe"].kind, "ipxe")
         self.assertFalse(mixed.assets["entry.ipxe"].requires_grub)
 
@@ -116,7 +149,11 @@ class DeclarationTests(unittest.TestCase):
         lab = resolve(bind(Lab, declaration("LAB-02")))
         self.assertTrue(lab.network.requires_tftp)
         self.assertIn("enable-tftp", dhcp_config(lab))
-        self.assertEqual(lab.selection("C1", "pxe", None), (["pxe", "uri", "http"], None))
+        with self.assertRaisesRegex(ValueError, "按 MAC"):
+            render_dhcp(lab.network, {})
+        selected = lab.selection("C1", "pxe")
+        self.assertEqual(selected.order, ["pxe", "uri", "http"])
+        self.assertIsNone(selected.disk)
         self.assertEqual(lab.entries["C1"]["pxe"].number, 0x102)
         self.assertEqual(lab.entries["C1"]["uri"].filename, "one.efi")
         self.assertEqual(lab.entries["C1"]["http"].filename, "two.efi")
@@ -127,44 +164,6 @@ class DeclarationTests(unittest.TestCase):
         lab = resolve(bind(Lab, declaration("LAB-04B")))
         self.assertFalse(lab.network.requires_tftp)
         self.assertNotIn("dhcp-boot", dhcp_config(lab))
-
-    def test_static_ipv4_firmware_records_and_readback(self):
-        lab = resolve(bind(Lab, declaration("LAB-01")))
-        c3 = lab.spec.machines["C3"]
-        records = firmware.records(lab.spec.lab, c3, "uri")
-        key = ("525400420003", firmware.IP4_CONFIG, 3)
-        variable = records[key]
-        self.assertEqual(firmware.checksum(variable), 0xffff)
-        self.assertEqual(struct.unpack_from("<H", variable, 2)[0], 3)
-        self.assertNotIn(key, firmware.records(lab.spec.lab, lab.spec.machines["C1"], "uri"))
-        with patch("firmware.read_variables", return_value={key: variable}), redirect_stdout(StringIO()) as out:
-            firmware.inspect_ipv4("unused", c3.nic.mac)
-        self.assertIn("静态", out.getvalue())
-        self.assertIn("192.0.2.13", out.getvalue())
-        self.assertIn("255.255.255.0", out.getvalue())
-        self.assertIn("192.0.2.1", out.getvalue())
-        with patch("firmware.read_variables", return_value={key: variable[:-1] + bytes([variable[-1] ^ 1])}):
-            with self.assertRaisesRegex(ValueError, "校验失败"):
-                firmware.inspect_ipv4("unused", c3.nic.mac)
-
-    def test_readback_preserves_same_name_different_guids(self):
-        name = "525400420003"
-        ipv6_guid = "937fe521-95ae-4d1a-8929-48bcd90ad31a"
-
-        def record(guid, data, state=0x3f):
-            encoded = (name + "\0").encode("utf-16le")
-            header = struct.pack("<HBBIQ16sIII16s", 0x55aa, state, 0, 3, 0, bytes(16),
-                                 0, len(encoded), len(data), UUID(guid).bytes_le)
-            result = header + encoded + data
-            return result + b"\xff" * (-len(result) % 4)
-
-        raw = (record(firmware.IP4_CONFIG, b"old", 0x3c) + record(firmware.IP4_CONFIG, b"ipv4")
-               + record(ipv6_guid, b"ipv6") + b"\xff" * 60)
-        variables = firmware.parse_edk2_variables(raw, 0, len(raw))
-        self.assertEqual(variables[(name, firmware.IP4_CONFIG, 3)], b"ipv4")
-        self.assertEqual(variables[(name, ipv6_guid, 3)], b"ipv6")
-        with self.assertRaisesRegex(ValueError, "越界"):
-            firmware.parse_edk2_variables(raw, 0, 70)
 
     def test_static_ipv4_rejects_conflicting_or_unsupported_configuration(self):
         bad_addresses = ["192.0.2.1/24", "192.0.2.101/24", "192.0.2.255/24",
@@ -188,6 +187,15 @@ class DeclarationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "冲突"):
             resolve(bind(Lab, data))
 
+    def test_static_errors_identify_machine_and_field(self):
+        for key, value in (("address", "invalid"), ("gateway", "invalid"),
+                           ("gateway", "192.0.2.13"), ("address", "192.0.2.150/24")):
+            data = declaration("LAB-01")
+            data["machines"]["C3"]["nic"]["staticIpv4"][key] = value
+            with self.subTest(field=key, value=value), self.assertRaisesRegex(
+                    ValueError, rf"machines\.C3\.nic\.staticIpv4\.{key}"):
+                resolve(bind(Lab, data))
+
     def test_reject_non_bootable_reference(self):
         data = declaration("LAB-04")
         data["network"]["dhcp"]["bootFiles"]["C1"]["http"] = "grub.cfg"
@@ -205,27 +213,37 @@ class DeclarationTests(unittest.TestCase):
         self.assertEqual(lab.network.ipxe_url, "http://192.0.2.1:8080/entry.ipxe")
         self.assertEqual(lab.entries["C2"]["ipxe"].url, lab.network.ipxe_url)
         self.assertIn(lab.network.ipxe_url, dhcp_config(lab))
+        self.assertEqual(render_dhcp(lab.network, {}), dhcp_config(lab))
+        self.assertEqual(set(lab.entries["C3"]), {"pxe"})
+        for name in ("C1", "C999"):
+            with self.subTest(machine=name), self.assertRaises(KeyError):
+                _ = lab.entries[name]["ipxe"]
+            with self.assertRaises(ValueError):
+                lab.selection(name, "ipxe")
 
     def test_registry_requires_identity_and_scripts(self):
         data = declaration("LAB-05")
         del data["machines"]["C2"]["smbios"]
         with self.assertRaisesRegex(ValueError, "SMBIOS"):
-            resolve_config(data, LABS / "LAB-05")
+            checked_lab(data, LABS / "LAB-05")
         data = declaration("LAB-05")
         del data["publish"]["maintenance.ipxe"]
         with self.assertRaisesRegex(ValueError, "maintenance.ipxe"):
-            resolve_config(data, LABS / "LAB-05")
+            checked_lab(data, LABS / "LAB-05")
 
     def test_http_provider_is_local_and_optional(self):
         data = declaration("LAB-05")
         http = data["services"]["http"]
         http["provider"] = "../other.py"
         with self.assertRaisesRegex(ValueError, "provider"):
-            resolve_config(data, LABS / "LAB-05")
+            checked_lab(data, LABS / "LAB-05")
         http["provider"] = "services/missing.py"
         with self.assertRaisesRegex(ValueError, "missing.py"):
-            resolve_config(data, LABS / "LAB-05")
+            checked_lab(data, LABS / "LAB-05")
         del data["services"]
+        with self.assertRaisesRegex(ValueError, "renderer"):
+            resolve_config(data)
+        del data["publish"]["default.ipxe"]["renderer"]
         self.assertIsNone(resolve_config(data).spec.services)
 
     def test_bios_cannot_use_uefi_entry(self):
@@ -236,24 +254,24 @@ class DeclarationTests(unittest.TestCase):
 
     def test_bios_options_are_independent(self):
         data = declaration("LAB-05")
-        cfg = resolve(bind(Lab, data)).spec
-        bios = command(cfg, "C2", None, None)
+        cfg = resolve(bind(Lab, data))
+        bios = command(cfg.spec, cfg.selection("C2"), None)
         self.assertIn("name=etc/sercon-port,file=build/vars/C2-sercon.bin", bios)
         self.assertEqual(bios[bios.index("-boot") + 1], "order=n")
-        uefi = command(cfg, "C1", None, "vars.fd")
+        uefi = command(cfg.spec, cfg.selection("C1"), "vars.fd")
         machine = data["machines"]["C2"]
         machine["firmware"].update(serialPort=None, menu="enabled", menuTimeoutMs=5000,
                                    bootDevices=["disk", "network"])
         machine["nic"]["disableLegacy"] = False
         machine["platform"] = {"reboot": True, "accelerator": "tcg", "cpu": "max"}
-        cfg = resolve(bind(Lab, data)).spec
-        changed = command(cfg, "C2", None, None)
+        cfg = resolve(bind(Lab, data))
+        changed = command(cfg.spec, cfg.selection("C2"), None)
         self.assertIn("order=cn,menu=on,splash-time=5000", changed)
         self.assertIn("q35,accel=tcg", changed)
         self.assertIn("disable-legacy=off", " ".join(changed))
         self.assertNotIn("-fw_cfg", changed)
         self.assertNotIn("-no-reboot", changed)
-        self.assertEqual(command(cfg, "C1", None, "vars.fd"), uefi)
+        self.assertEqual(command(cfg.spec, cfg.selection("C1"), "vars.fd"), uefi)
 
     def test_bios_rejects_ignored_timeout(self):
         data = declaration("LAB-05")
@@ -266,7 +284,7 @@ class DeclarationTests(unittest.TestCase):
         client = data["machines"]["C2"]
         client["smbios"]["product"] = "Omega"
         with self.assertRaisesRegex(ValueError, "Omega"):
-            resolve_config(data, LABS / "LAB-05")
+            checked_lab(data, LABS / "LAB-05")
         policy = data["services"]["http"]["config"]
         del policy["products"]["Gamma"]
         policy["products"]["Omega"] = {"role": "worker", "script": "new/os.ipxe"}
@@ -275,7 +293,7 @@ class DeclarationTests(unittest.TestCase):
         for old, new in (("gamma.ipxe", "new/os.ipxe"), ("default.ipxe", "first.ipxe"),
                          ("maintenance.ipxe", "repair.ipxe")):
             data["publish"][new] = data["publish"].pop(old)
-        lab = resolve_config(data, LABS / "LAB-05")
+        lab = checked_lab(data, LABS / "LAB-05")
         template = LABS / "LAB-05" / lab.assets["first.ipxe"].source
         rendered = hook(lab.spec, "render_ipxe", {"template": template.read_text()}, LABS / "LAB-05")
         self.assertIn("Omega && set role worker", rendered)

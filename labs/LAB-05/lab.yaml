@@ -25,12 +25,12 @@ network:
 
 publish:
   one.efi: {efi: src/one.c}
-  snponly.efi: {file: optional/snponly.efi}
-  entry.ipxe: {file: config/entry.ipxe}
-  default.ipxe: {file: config/default.ipxe}
-  gamma.ipxe: {file: config/gamma.ipxe}
-  delta.ipxe: {file: config/delta.ipxe}
-  maintenance.ipxe: {file: config/maintenance.ipxe}
+  snponly.efi: {prebuiltEfi: optional/snponly.efi}
+  entry.ipxe: {ipxe: config/entry.ipxe}
+  default.ipxe: {ipxe: config/default.ipxe, renderer: service}
+  gamma.ipxe: {ipxe: config/gamma.ipxe}
+  delta.ipxe: {ipxe: config/delta.ipxe}
+  maintenance.ipxe: {ipxe: config/maintenance.ipxe}
 
 machines:
   C1:

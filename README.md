@@ -23,4 +23,4 @@
 
 ## 参考资料
 
-[实验结果](docs/reference/RESULTS.md) · [基础设施说明](docs/reference/infra/README.md) · [迁移前审计](docs/reference/infra/AUDIT.md) · [MIT 许可](LICENSE)
+[实验结果](docs/reference/RESULTS.md) · [基础设施说明](docs/reference/infra/README.md) · [技术债务清单](docs/reference/infra/AUDIT.md) · [MIT 许可](LICENSE)

@@ -5,8 +5,11 @@ network:
     bootFiles: {}  # 不按 MAC 分组，不发启动文件
 
 publish:
-  gamma/boot.efi: {grub: config/gamma.cfg}
-  delta/boot.efi: {grub: config/delta.cfg}
+  gamma/boot.efi:
+    grub: config/gamma.cfg
+    modules: &bootModules [sleep, "true", serial, normal, efinet, net, http, part_gpt, fat, ext2, search,
+              search_label, loadenv, test, chain, linux, cat, configfile, echo, halt, reboot]
+  delta/boot.efi: {grub: config/delta.cfg, modules: *bootModules}
 
 machineDefaults:
   firmware: {setup: paused-monitor}
@@ -45,8 +48,12 @@ storage:
     stateFile: /etc/boot-lab/installation.env
   disks:
     empty: {blank: true}
-    current: {role: gamma, version: "2.0.0", status: complete}
-    outdated: {role: gamma, version: "1.0.0", status: complete}
-    broken: {role: gamma, version: "2.0.0", status: installing}
-    recovery: {copyOf: outdated, marker: recovery.flag}
-    factory-reset: {copyOf: outdated, marker: factory-reset.flag}
+    current: {grubEnv: {device_role: gamma, installed_version: "2.0.0", install_status: complete}}
+    outdated: {grubEnv: {device_role: gamma, installed_version: "1.0.0", install_status: complete}}
+    broken: {grubEnv: {device_role: gamma, installed_version: "2.0.0", install_status: installing}}
+    recovery:
+      copyOf: outdated
+      espFiles: {recovery.flag: "recovery.flag\n"}
+    factory-reset:
+      copyOf: outdated
+      espFiles: {factory-reset.flag: "factory-reset.flag\n"}

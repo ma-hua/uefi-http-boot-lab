@@ -8,8 +8,8 @@ from pathlib import Path
 import re
 from threading import Lock
 
-from declarations import Name, RelativePath
-from schema import bind, require
+from config.declarations import Name, RelativePath
+from config.schema import bind, require
 
 MAC = re.compile(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}", re.IGNORECASE)
 

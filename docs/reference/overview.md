@@ -96,13 +96,13 @@ for lab in labs/LAB-*/lab.sh; do
   bash "$lab" build
   bash "$lab" check
 done
-python3 -B labs/test_infra.py
+python3 -B labs/infra/test/integration/test_infra.py
 ```
 
 测试会读取构建产物，不启动客户机。运行记录、抓包、固件、可选安装介质和磁盘均留在本地。LAB 04 只保留 GRUB 判断实验，未打包安装器。
 
 ## 5. 读源码
 
-先看[机器声明与注册策略](infra/README.md)和[迁移前审计](infra/AUDIT.md)。每台机器声明固件、网卡 ROM 和启动顺序，可覆盖共享平台参数。LAB-05 的产品、角色和脚本映射来自实验声明。
+先看[机器声明与注册策略](infra/README.md)和[技术债务清单](infra/AUDIT.md)。每台机器声明固件、网卡 ROM 和启动顺序，可覆盖共享平台参数。LAB-05 的产品、角色和脚本映射来自实验声明。
 
-从 [model.py](../../labs/infra/model.py) 看声明校验，[network.py](../../labs/infra/network.py) 看 DHCP 生成，接着读 [firmware.py](../../labs/infra/firmware.py) 中的启动项编码、[build.py](../../labs/infra/build.py) 中的镜像制作，最后到 [qemu.py](../../labs/infra/qemu.py) 和 [runtime.py](../../labs/infra/runtime.py) 看机器参数和会话记录。
+从 [model.py](../../labs/infra/src/config/model.py) 看声明校验，[network.py](../../labs/infra/src/providers/network.py) 看 DHCP 生成，接着读 [firmware.py](../../labs/infra/src/providers/firmware.py) 中的启动项编码、[build.py](../../labs/infra/src/orchestration/build.py) 中的镜像制作，最后到 [qemu.py](../../labs/infra/src/providers/qemu.py) 和 [runtime.py](../../labs/infra/src/orchestration/runtime.py) 看机器参数和会话记录。

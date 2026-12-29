@@ -7,21 +7,22 @@ from tempfile import TemporaryDirectory
 
 import yaml
 
-import firmware
-from declarations import SeaBios
-from model import DEFAULTS, digest, resolved
-from network import dhcp_config
-from publish import publish
-from resolve import ResolvedLab
-from schema import require
-from storage import MIB, disks
+from providers import firmware
+from providers import varstore
+from config.declarations import SeaBios
+from config.model import DEFAULTS, digest
+from providers.network import dhcp_config
+from providers.publish import publish
+from config.resolve import ResolvedLab
+from config.schema import require
+from providers.storage import MIB, disks
 
 OUT = Path("build")
 
 
 def inputs(cfg: ResolvedLab):
     paths = [DEFAULTS, Path("lab.yaml"), Path("lab.sh"), Path("../infra/toolchain.lock"),
-             *Path("../infra").glob("*.py"), *map(Path, cfg.spec.sha256)]
+             *Path("../infra/src").rglob("*.py"), *map(Path, cfg.spec.sha256)]
     if cfg.spec.services:
         paths.append(Path(cfg.spec.services.http.provider))
     for folder in ("src", "config"):
@@ -49,13 +50,12 @@ def toolchain(cfg: ResolvedLab):
     return actual
 
 
-def boot_images(cfg, folder):
-    cfg = resolved(cfg)
+def boot_images(cfg: ResolvedLab, folder: Path):
     for name, machine in cfg.spec.machines.items():
         if isinstance(machine.firmware, SeaBios):
             continue
         for first in machine.bootOrder:
-            path = folder / "vars" / f"{name}-{first}.fd"
+            path = folder / cfg.selection(name, first).vars_file
             yield path, machine.firmware.template, firmware.records(cfg.spec.lab, machine, first)
 
 
@@ -70,12 +70,14 @@ def build(cfg: ResolvedLab, effective_yaml: str):
         for name, machine in cfg.spec.machines.items():
             fw = machine.firmware
             if isinstance(fw, SeaBios) and fw.serialPort is not None:
-                (folder / firmware.serial_file(name)).write_bytes(fw.serialPort.to_bytes(2, "little"))
+                with (folder / firmware.serial_file(name)).open("xb") as serial:
+                    serial.write(fw.serialPort.to_bytes(2, "little"))
         publish(cfg, folder / "www", Path(scratch))
         if cfg.spec.storage:
             disks(cfg.spec.storage, cfg.disks, folder / "disks", Path(scratch))
         for path, template, records in boot_images(cfg, folder):
-            firmware.write(template, path, records)
+            require(not path.exists(), f"固件变量输出路径冲突 {path}")
+            varstore.write(template, path, records)
         (folder / "dhcp.conf").write_text(dhcp_config(cfg))
         subprocess.run(["dnsmasq", "--test", "-C", folder / "dhcp.conf"], check=True)
         require(before == inputs(cfg), "构建期间输入发生变化，请重新构建")
@@ -92,8 +94,7 @@ def build(cfg: ResolvedLab, effective_yaml: str):
             raise
 
 
-def check(cfg, readback=False):
-    cfg = resolved(cfg)
+def check(cfg: ResolvedLab, readback=False):
     path = OUT / "manifest.yaml"
     require(path.is_file(), "请先执行 bash lab.sh build")
     manifest = yaml.safe_load(path.read_text())
@@ -103,5 +104,5 @@ def check(cfg, readback=False):
     require(outputs(OUT) == manifest["outputs"], "构建产物缺失、被修改或存在多余文件，请重新构建")
     if readback:
         for image, _, records in boot_images(cfg, OUT):
-            firmware.verify(image, records)
+            varstore.verify(image, records)
             print("OVMF OK", image)

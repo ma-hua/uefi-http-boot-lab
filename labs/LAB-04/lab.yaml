@@ -6,9 +6,12 @@ network:
       C1: {http: grubx64.efi}
 
 publish:
-  grubx64.efi: {grub: config/embedded.cfg}
-  grub.cfg: {file: config/grub.cfg}
-  desired.cfg: {file: config/desired.cfg}
+  grubx64.efi:
+    grub: config/embedded.cfg
+    modules: [sleep, "true", serial, normal, efinet, net, http, part_gpt, fat, ext2, search,
+              search_label, loadenv, test, chain, linux, cat, configfile, echo, halt, reboot]
+  grub.cfg: {grubConfig: config/grub.cfg}
+  desired.cfg: {grubConfig: config/desired.cfg}
 
 machines:
   C1:
@@ -40,6 +43,6 @@ storage:
     stateFile: /etc/boot-lab/installation.env
   disks:
     empty: {blank: true}
-    current: {role: gamma, version: "2.0.0", status: complete}
-    outdated: {role: gamma, version: "1.0.0", status: complete}
-    broken: {role: gamma, version: "2.0.0", status: installing}
+    current: {grubEnv: {device_role: gamma, installed_version: "2.0.0", install_status: complete}}
+    outdated: {grubEnv: {device_role: gamma, installed_version: "1.0.0", install_status: complete}}
+    broken: {grubEnv: {device_role: gamma, installed_version: "2.0.0", install_status: installing}}

@@ -40,7 +40,7 @@ figcaption{font-weight:bold;margin-bottom:8px}.diagram{overflow-x:auto}
 <tr><td>C1<br>52:54:00:42:00:01</td><td>DHCP</td><td>http://192.0.2.1/one.efi</td></tr>
 <tr><td>C2<br>52:54:00:42:00:02</td><td>DHCP</td><td>http://192.0.2.1/two.efi</td></tr>
 <tr><td>C3<br>52:54:00:42:00:03</td><td>静态 192.0.2.13/24<br>网关 192.0.2.1</td><td>http://192.0.2.1/one.efi</td></tr></table>
-<p><a href="../../labs/infra/model.py">校验与 DHCP</a>　<a href="../../labs/infra/firmware.py">UEFI 编码与读回</a>　<a href="../../labs/infra/build.py">镜像构建</a>　<a href="../../labs/infra/lab.py">QEMU 启动</a>　<a href="../../labs/LAB-01/evidence/">证据目录</a></p>
+<p><a href="../../labs/infra/src/config/model.py">校验与 DHCP</a>　<a href="../../labs/infra/src/providers/firmware.py">UEFI 编码与读回</a>　<a href="../../labs/infra/src/orchestration/build.py">镜像构建</a>　<a href="../../labs/infra/src/lab.py">QEMU 启动</a>　<a href="../../labs/LAB-01/evidence/">证据目录</a></p>
 
 <h2 id="flow">01　启动流程</h2>
 <p>图中 C3 的静态地址是<strong>启动前的配置</strong>，并非对启动结果的保证。窄屏可左右滚动查看完整图示。</p>
@@ -75,7 +75,7 @@ figcaption{font-weight:bold;margin-bottom:8px}.diagram{overflow-x:auto}
 <pre>bash labs/LAB-01/lab.sh build
 bash labs/LAB-01/lab.sh check</pre>
 <p>检查读取各机器的 BootOrder、启动项和 C3 静态 IPv4 变量。也可以在开机前只读查看 C3 配置：</p>
-<pre>python3 labs/infra/firmware.py labs/LAB-01/build/vars/C3-uri.fd 52:54:00:42:00:03</pre>
+<pre>python3 labs/infra/src/providers/firmware.py labs/LAB-01/build/vars/C3-uri.fd 52:54:00:42:00:03</pre>
 <p>应显示静态策略、地址、掩码和网关；这只证明变量已写入，不证明启动过程会继续使用它。构建还生成 <a href="../../labs/LAB-01/build/dhcp.conf">DHCP 配置</a> 和 <a href="../../labs/LAB-01/build/manifest.yaml">构建清单</a>。</p>
 
 <h3>第一组：DHCP 开启</h3>
@@ -167,7 +167,7 @@ sudo bash labs/LAB-01/lab.sh C3</pre>
 
 <details><summary>复核本轮变量与流量</summary>
 <p>先确认 C3 已退出，将路径替换为<strong>本次客户端</strong>打印的记录目录，再检查该次的变量副本：</p>
-<pre>python3 labs/infra/firmware.py 'labs/LAB-01/evidence/会话目录/C3-本次记录目录/vars.fd' 52:54:00:42:00:03</pre>
+<pre>python3 labs/infra/src/providers/firmware.py 'labs/LAB-01/evidence/会话目录/C3-本次记录目录/vars.fd' 52:54:00:42:00:03</pre>
 <p>普通启动每次复制新的变量文件；<code>--setup</code> 会新建手动副本，<code>--resume</code> 才复用同一服务会话中的手动副本。不要用 <code>--setup</code> 检查并覆盖本次文件。</p>
 <p>服务停止后，将 <code>SESSION</code> 替换为本组 READY 打印的目录。抓包保留全部 DHCP 报文（应答可能广播），以 DHCP 报文中的 MAC 区分客户机；同时检查 HTTP 日志和 C3 的 <code>console.log</code>。关闭 DHCP 的会话没有 <code>dhcp.log</code>。</p>
 <pre>SESSION='labs/LAB-01/evidence/会话目录'
