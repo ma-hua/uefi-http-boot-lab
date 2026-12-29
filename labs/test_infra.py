@@ -19,7 +19,7 @@ import build
 import firmware
 import lab
 import model
-import registry
+import service
 
 
 class LabTests(unittest.TestCase):
@@ -89,13 +89,14 @@ class LabTests(unittest.TestCase):
         clients = {m["nic"]["mac"]: (m["smbios"]["product"], m["smbios"]["serial"])
                    for m in cfg["machines"].values() if "smbios" in m}
         mac = cfg["machines"]["C2"]["nic"]["mac"]
-        policy = model.resolved(cfg).spec.registration
+        http = cfg["services"]["http"]
+        module = service.provider(http["provider"])
+        policy = module["policy"](http["config"])
         rendered = (Path("build/www") / policy.initialScript).read_text()
         for product, assignment in policy.products.items():
             self.assertIn(f"iseq ${{product}} {product} && set role {assignment.role} && goto register", rendered)
-        with ThreadingHTTPServer(("127.0.0.1", 0), registry.Handler) as server:
-            server.registry = registry.Registry(policy)
-            server.host = model.endpoint(cfg)
+        with ThreadingHTTPServer(("127.0.0.1", 0), module["Handler"]) as server:
+            module["configure_http"](server, http["config"])
             worker = Thread(target=server.serve_forever)
             worker.start()
 
@@ -110,6 +111,7 @@ class LabTests(unittest.TestCase):
                     conn.close()
 
             try:
+                self.assertEqual(request("/default.ipxe"), rendered)
                 maintenance = f"/maintenance/{mac}"
                 request(maintenance, 404, "POST")
                 request("/maintenance/invalid", 400, "POST")
@@ -124,14 +126,24 @@ class LabTests(unittest.TestCase):
                 request(f"/register/{mac}/Gamma/GAMMA-002/delta", 403)
                 request(maintenance, 403, "POST", "127.0.0.2")
                 self.assertIn("/gamma.ipxe", request(f"/lookup/{mac}/Gamma/GAMMA-002"))
-                request(maintenance, 204, "POST")
+                subprocess.run([sys.executable, "-B", service.__file__, http["provider"], "command",
+                                *map(str, server.server_address), "maintenance", "--mac", mac], check=True)
                 self.assertIn("/maintenance.ipxe", request(f"/register/{mac}/Gamma/GAMMA-002/gamma"))
                 self.assertIn("/maintenance.ipxe", request(f"/lookup/{mac}/Gamma/GAMMA-002"))
                 self.assertIn("/delta.ipxe", request("/lookup/52:54:00:42:00:03/Delta/DELTA-003"))
-                server.registry = registry.Registry(policy)
+                module["configure_http"](server, http["config"])
                 request(f"/register/{mac}/Unknown/TEST/unknown", 403)
                 self.assertIn("/default.ipxe", request(f"/lookup/{mac}/Gamma/GAMMA-002"))
                 self.assertIn("/delta.ipxe", request(f"/register/{mac}/Delta/TEST/delta"))
+                module["configure_http"](server, {
+                    "initialScript": "first.ipxe", "maintenanceScript": "repair.ipxe",
+                    "products": {"Omega": {"role": "worker", "script": "new/os.ipxe"}},
+                })
+                self.assertIn("/first.ipxe", request(f"/lookup/{mac}/Omega/TEST"))
+                request(f"/register/{mac}/Omega/TEST/omega", 403)
+                self.assertIn("/new/os.ipxe", request(f"/register/{mac}/Omega/TEST/worker"))
+                request(maintenance, 204, "POST")
+                self.assertIn("/repair.ipxe", request(f"/lookup/{mac}/Omega/TEST"))
             finally:
                 server.shutdown()
                 worker.join()

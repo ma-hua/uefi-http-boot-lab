@@ -10,6 +10,7 @@ from declarations import Lab, Machine, MachineName, Network, Ovmf
 from network import render_dhcp
 from resolve import ResolvedLab, resolve, resolve_network
 from schema import Loader, bind, require
+from service import hook
 
 DEFAULTS = Path("../defaults.yaml")
 
@@ -90,11 +91,22 @@ def expand(defaults: dict, local: dict) -> dict:
     return data
 
 
+def resolve_config(data: dict, root: Path = Path(".")) -> ResolvedLab:
+    lab = resolve(bind(Lab, data))
+    if lab.spec.services:
+        hook(lab.spec, "validate", {
+            "machines": data["machines"],
+            "dhcp": data["network"]["dhcp"],
+            "assets": {name: asset.kind for name, asset in lab.assets.items()},
+        }, root)
+    return lab
+
+
 def declaration(path=Path("lab.yaml")) -> tuple[dict, ResolvedLab]:
     defaults = yaml.load((path.parent / DEFAULTS).read_text(encoding="utf-8"), Loader=Loader)
     local = yaml.load(path.read_text(encoding="utf-8"), Loader=Loader)
     data = expand(defaults, local)
-    lab = resolve(bind(Lab, data))
+    lab = resolve_config(data, path.parent)
     required = binary_inputs(lab)
     # 公共摘要是候选集；实验自己声明的多余摘要仍然视为错误。
     pins = {k: v for k, v in lab.spec.sha256.items() if k in required or k in local.get("sha256", {})}
@@ -115,7 +127,7 @@ def resolved_yaml(data: dict) -> str:
 
 
 def validate(cfg) -> ResolvedLab:
-    lab = resolve(bind(Lab, cfg))
+    lab = resolve_config(cfg)
     verify_sources(lab)
     return lab
 
@@ -134,7 +146,7 @@ def load():
 
 
 def resolved(cfg) -> ResolvedLab:
-    return cfg if isinstance(cfg, ResolvedLab) else resolve(bind(Lab, cfg))
+    return cfg if isinstance(cfg, ResolvedLab) else resolve_config(cfg)
 
 
 def target(cfg, name, mode):

@@ -62,27 +62,43 @@ class PlatformOverrides:
     reboot: bool | None = None
 
 
+DhcpMode = Literal["http", "pxe", "ipxe"]
+OptionCode = Annotated[int, range(1, 255)]
+TagCondition = Annotated[str, r"!?[A-Za-z0-9_-]+"]
+
+
+@dataclass(frozen=True)
+class DhcpMatch:
+    vendorClass: Token | None = None
+    userClass: Token | None = None
+    clientArch: Annotated[int, range(65536)] | None = None
+    noOverride: bool = False
+    forceOptions: dict[OptionCode, Token] | None = None
+
+
 @dataclass(frozen=True)
 class Dhcp:
     enabled: bool
     pool: list[str]
     lease: Annotated[str, r"[1-9][0-9]*[mhs]"]
-
-
-@dataclass(frozen=True)
-class BootRules:
-    ipxe: RelativePath
-    uefiX64Pxe: RelativePath
+    logDhcp: bool
+    suppressOptions: list[OptionCode]
+    matches: dict[Name, DhcpMatch]
+    bootTags: dict[DhcpMode, list[TagCondition]]
 
 
 @dataclass(frozen=True)
 class CapabilityDhcp(Dhcp):
-    bootRules: BootRules
+    bootRules: dict[DhcpMode, RelativePath]
 
 
 @dataclass(frozen=True)
 class PerMachineDhcp(Dhcp):
     bootFiles: dict[MachineName, dict[Literal["http", "pxe"], RelativePath]]
+    macTags: dict[MachineName, Name] | None = None
+
+    def mac_tag(self, name: str) -> str:
+        return (self.macTags or {}).get(name, name)
 
 
 @dataclass(frozen=True)
@@ -116,16 +132,14 @@ class Smbios:
 
 
 @dataclass(frozen=True)
-class Assignment:
-    role: Name
-    script: RelativePath
+class HttpService:
+    provider: Annotated[str, r"services/[A-Za-z_][A-Za-z0-9_]*\.py"]
+    config: dict
 
 
 @dataclass(frozen=True)
-class Registration:
-    initialScript: RelativePath
-    maintenanceScript: RelativePath
-    products: dict[Name, Assignment]
+class Services:
+    http: HttpService
 
 
 @dataclass(frozen=True)
@@ -228,7 +242,7 @@ class Lab:
     machines: dict[MachineName, Machine]
     sha256: dict[RelativePath, Annotated[str, r"[0-9a-f]{64}"]]
     storage: Storage | None = None
-    registration: Registration | None = None
+    services: Services | None = None
 
     def platform_for(self, name: str) -> Platform:
         overrides = self.machines[name].platform

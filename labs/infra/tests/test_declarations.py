@@ -1,16 +1,16 @@
 """在 labs/infra 中运行 python3 -B -m unittest discover -s tests。无需构建或 root。"""
 from pathlib import Path
+import shutil
 from tempfile import TemporaryDirectory
 import unittest
 
 import yaml
 
 from declarations import CloneDisk, InstalledDisk, Lab
-from model import expand, read_yaml
+from model import expand, read_yaml, resolve_config
 from network import dhcp_config
-from publish import render_ipxe
 from qemu import command
-from registry import Registry
+from service import hook
 from resolve import resolve
 from schema import Loader, bind
 
@@ -47,6 +47,7 @@ class DeclarationTests(unittest.TestCase):
             (root / "defaults.yaml").write_bytes((LABS / "defaults.yaml").read_bytes())
             path = root / "lab" / "lab.yaml"
             path.parent.mkdir()
+            shutil.copytree(LABS / "LAB-05" / "services", path.parent / "services")
             local = yaml.load((LABS / "LAB-05" / "lab.yaml").read_text(), Loader=Loader)
             local["machines"] = {"C2": local["machines"]["C2"]}
             path.write_text(yaml.safe_dump(local))
@@ -143,11 +144,23 @@ class DeclarationTests(unittest.TestCase):
         data = declaration("LAB-05")
         del data["machines"]["C2"]["smbios"]
         with self.assertRaisesRegex(ValueError, "SMBIOS"):
-            resolve(bind(Lab, data))
+            resolve_config(data, LABS / "LAB-05")
         data = declaration("LAB-05")
         del data["publish"]["maintenance.ipxe"]
         with self.assertRaisesRegex(ValueError, "maintenance.ipxe"):
-            resolve(bind(Lab, data))
+            resolve_config(data, LABS / "LAB-05")
+
+    def test_http_provider_is_local_and_optional(self):
+        data = declaration("LAB-05")
+        http = data["services"]["http"]
+        http["provider"] = "../other.py"
+        with self.assertRaisesRegex(ValueError, "provider"):
+            resolve_config(data, LABS / "LAB-05")
+        http["provider"] = "services/missing.py"
+        with self.assertRaisesRegex(ValueError, "missing.py"):
+            resolve_config(data, LABS / "LAB-05")
+        del data["services"]
+        self.assertIsNone(resolve_config(data).spec.services)
 
     def test_bios_cannot_use_uefi_entry(self):
         data = declaration("LAB-05")
@@ -187,8 +200,8 @@ class DeclarationTests(unittest.TestCase):
         client = data["machines"]["C2"]
         client["smbios"]["product"] = "Omega"
         with self.assertRaisesRegex(ValueError, "Omega"):
-            resolve(bind(Lab, data))
-        policy = data["registration"]
+            resolve_config(data, LABS / "LAB-05")
+        policy = data["services"]["http"]["config"]
         del policy["products"]["Gamma"]
         policy["products"]["Omega"] = {"role": "worker", "script": "new/os.ipxe"}
         policy["initialScript"] = "first.ipxe"
@@ -196,19 +209,61 @@ class DeclarationTests(unittest.TestCase):
         for old, new in (("gamma.ipxe", "new/os.ipxe"), ("default.ipxe", "first.ipxe"),
                          ("maintenance.ipxe", "repair.ipxe")):
             data["publish"][new] = data["publish"].pop(old)
-        lab = resolve(bind(Lab, data))
+        lab = resolve_config(data, LABS / "LAB-05")
         template = LABS / "LAB-05" / lab.assets["first.ipxe"].source
-        rendered = render_ipxe(lab, template.read_text())
+        rendered = hook(lab.spec, "render_ipxe", {"template": template.read_text()}, LABS / "LAB-05")
         self.assertIn("Omega && set role worker", rendered)
         self.assertNotIn("Gamma", rendered)
-        registry = Registry(lab.spec.registration)
-        identity = (client["nic"]["mac"], "Omega", client["smbios"]["serial"])
-        self.assertEqual(registry.dispatch(*identity), "first.ipxe")
-        with self.assertRaisesRegex(ValueError, "conflicting role"):
-            registry.dispatch(*identity, "omega")
-        self.assertEqual(registry.dispatch(*identity, "worker"), "new/os.ipxe")
-        registry.maintenance(identity[0])
-        self.assertEqual(registry.dispatch(*identity), "repair.ipxe")
+
+    def test_capability_tags_and_files_are_declared(self):
+        data = declaration("LAB-05")
+        dhcp = data["network"]["dhcp"]
+        dhcp["matches"] = {"stage2": {"userClass": "Custom"}, "efi": {"clientArch": 9}}
+        dhcp["bootTags"] = {"ipxe": ["stage2"], "pxe": ["efi", "!stage2"]}
+        dhcp["bootRules"] = {"pxe": "one.efi", "ipxe": "default.ipxe"}
+        lab = resolve(bind(Lab, data))
+        lines = dhcp_config(lab).splitlines()
+        self.assertIn("dhcp-userclass=set:stage2,Custom", lines)
+        self.assertIn("dhcp-match=set:efi,option:client-arch,9", lines)
+        self.assertEqual([line for line in lines if line.startswith("dhcp-boot=")], [
+            "dhcp-boot=tag:efi,tag:!stage2,one.efi,,192.0.2.1",
+            "dhcp-boot=tag:stage2,http://192.0.2.1/default.ipxe"])
+        self.assertEqual(lab.entries["C3"]["pxe"].filename, "one.efi")
+        del data["machines"]["C3"], dhcp["bootRules"]["pxe"]
+        lab = resolve(bind(Lab, data))
+        self.assertFalse(lab.network.requires_tftp)
+        self.assertNotIn("enable-tftp", dhcp_config(lab))
+        self.assertNotIn("client-arch", dhcp_config(lab))
+
+    def test_mac_tags_and_options(self):
+        data = declaration("LAB-03")
+        dhcp = data["network"]["dhcp"]
+        dhcp.update(macTags={"C1": "desk"}, logDhcp=False, suppressOptions=[6])
+        dhcp["matches"]["custom"] = {"vendorClass": "Boot", "forceOptions": {60: "Custom"}}
+        dhcp["bootTags"]["http"] = ["custom"]
+        lines = dhcp_config(resolve(bind(Lab, data))).splitlines()
+        self.assertIn("dhcp-mac=set:desk,52:54:00:42:00:01", lines)
+        self.assertIn("dhcp-vendorclass=set:custom,Boot", lines)
+        self.assertIn("dhcp-option-force=tag:custom,60,Custom", lines)
+        self.assertIn("dhcp-boot=tag:custom,tag:desk,http://192.0.2.1/gamma.efi", lines)
+        self.assertNotIn("dhcp-no-override", lines)
+        self.assertNotIn("dhcp-option=3", lines)
+        self.assertNotIn("log-dhcp", lines)
+        dhcp["macTags"]["C1"] = "custom"
+        with self.assertRaisesRegex(ValueError, "MAC"):
+            resolve(bind(Lab, data))
+
+    def test_invalid_dhcp_matches(self):
+        data = declaration("LAB-05")
+        dhcp = data["network"]["dhcp"]
+        for tags in ([], ["missing"], ["pxe", "!pxe"], ["!unknown"]):
+            dhcp["bootTags"]["pxe"] = tags
+            with self.subTest(tags=tags), self.assertRaisesRegex(ValueError, "bootTags"):
+                resolve(bind(Lab, data))
+        dhcp["bootTags"]["pxe"] = ["x64"]
+        dhcp["matches"]["x64"]["userClass"] = "other"
+        with self.assertRaisesRegex(ValueError, "x64"):
+            resolve(bind(Lab, data))
 
     def test_dhcp_policy_is_exclusive(self):
         data = declaration("LAB-05")

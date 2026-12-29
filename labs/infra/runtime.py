@@ -13,7 +13,7 @@ import yaml
 import firmware
 import network
 import qemu
-import registry
+import service
 from declarations import SeaBios
 from model import DEFAULTS
 from resolve import ResolvedLab
@@ -47,10 +47,9 @@ def serve(lab: ResolvedLab, args):
                 dns.append("--tftp-root=" + str(Path("build/www").resolve()))
             launch("dhcp", dns)
         http_args = [str(lab.network.interface.ip), host, str(net.httpPort)]
-        module = registry if cfg.registration else network
-        if cfg.registration:
-            http_args.append(json.dumps(asdict(cfg.registration)))
-        launch("http", ["python3", "-Bu", module.__file__, *http_args])
+        if cfg.services:
+            http_args.append(json.dumps(asdict(cfg.services.http)))
+        launch("http", ["python3", "-Bu", network.__file__, *http_args])
         launch("capture", ["tcpdump", "-Z", "root", "-U", "-ni", bridge, "-s0", "-w", session / "boot.pcap"])
         time.sleep(1)
         require(all(p.poll() is None for p in services), f"请查看 {session} 的服务日志")
@@ -90,12 +89,13 @@ def active_session():
     return state, session
 
 
-def maintenance(lab: ResolvedLab, mac: str):
-    require(lab.spec.registration, "本实验没有注册服务")
+def service_command(lab: ResolvedLab, args: list[str]):
+    if not lab.spec.services:
+        raise ValueError("本实验没有 HTTP 扩展")
     state, _ = active_session()
     subprocess.run(["nsenter", "-t", str(state["pid"]), "-n", "runuser", "-u", lab.spec.hostUser,
-                    "--", "python3", "-B", registry.__file__, "maintenance",
-                    str(lab.network.interface.ip), str(lab.spec.network.httpPort), mac], check=True)
+                    "--", "python3", "-B", service.__file__, lab.spec.services.http.provider, "command",
+                    str(lab.network.interface.ip), str(lab.spec.network.httpPort), *args], check=True)
     print("DHCP PID", state["dhcpPid"])
 
 

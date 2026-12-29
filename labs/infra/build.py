@@ -22,6 +22,8 @@ OUT = Path("build")
 def inputs(cfg: ResolvedLab):
     paths = [DEFAULTS, Path("lab.yaml"), Path("lab.sh"), Path("../infra/toolchain.lock"),
              *Path("../infra").glob("*.py"), *map(Path, cfg.spec.sha256)]
+    if cfg.spec.services:
+        paths.append(Path(cfg.spec.services.http.provider))
     for folder in ("src", "config"):
         paths.extend(p for p in Path(folder).rglob("*") if p.is_file())
     return {str(p): digest(p) for p in sorted(paths)}

@@ -4,9 +4,9 @@
 
 ## 默认配置与覆盖顺序
 
-按优先级从低到高读取 [公共默认配置](../defaults.yaml)、实验 `lab.yaml`、`machines.<名称>`。`hostUser`、`platform`、`network`、`machineDefaults` 和 `sha256` 可在实验中覆盖。两层 `machineDefaults` 先合并，再独立应用到每台机器；单机的 `platform` 覆盖实验平台。MAC、TAP、启动方式、发布资源和 DHCP 分派规则保留在实验内。
+按优先级从低到高读取 [公共默认配置](../../../labs/defaults.yaml)、实验 `lab.yaml`、`machines.<名称>`。`hostUser`、`platform`、`network`、`machineDefaults` 和 `sha256` 可在实验中覆盖。两层 `machineDefaults` 先合并，再独立应用到每台机器；单机的 `platform` 覆盖实验平台。MAC、TAP、启动方式、发布资源和 DHCP 分派规则保留在实验内。
 
-例如在 [LAB-04B](../LAB-04B/lab.yaml) 的现有声明中，只需给 C2 添加以下两个字段，就能把内存改为 2 GiB 并移除继承的磁盘；C1 仍用 1 GiB 和 `recovery`：
+例如在 [LAB-04B](../../../labs/LAB-04B/lab.yaml) 的现有声明中，只需给 C2 添加以下两个字段，就能把内存改为 2 GiB 并移除继承的磁盘；C1 仍用 1 GiB 和 `recovery`：
 
 ```yaml
 machines:
@@ -27,19 +27,33 @@ machines:
 - `machines.<名称>.firmware` 默认继承公共 OVMF 的 `code`、`template`、`setup`，按 `bootOrder` 生成变量。切换到 `type: seabios` 时使用 `image`，不生成 OVMF 变量。
 - SeaBIOS 的 `bootDevices` 是硬件尝试顺序，`network` 对应 `n`，`disk` 对应 `c`。当前 BIOS 实验是网卡 ROM 启动，需包含 `network`，`bootOrder: [ipxe]` 描述网络阶段。`menu: firmware-default` 不附加菜单参数，`enabled` 可配 `menuTimeoutMs`，`disabled` 关闭菜单。`serialPort: null` 不注入串口控制台；填写标准 COM1–COM4 端口时，为每台机器单独生成 `build/vars/<名称>-sercon.bin`，对应宿主串口后端由 `serial` 选择。
 - `nic.rom: null` 禁用网卡 ROM；指定文件时在 `sha256` 中登记。`nic.disableLegacy: null` 沿用设备默认值，布尔值仅适用于 virtio。LAB-05 的 C2 需要 `true`，因为随实验固定的 ROM 匹配现代 virtio PCI ID。网卡的 `ipv4` 仍仅支持 DHCP，手动静态地址由固件设置。
-- `registration` 省略时只提供静态下载。启用时声明首次查询脚本 `initialScript`、维护脚本 `maintenanceScript` 和 `products` 下的产品 → `{role, script}` 映射。脚本路径都是 `publish` 的键，不要求角色名与文件名相同。产品和角色使用字母、数字、下划线或连字符。构建时，iPXE 模板中同时含 `@PRODUCT@` 和 `@ROLE@` 的行按产品展开。HTTP 注册进程只接收这份策略，不读取机器清单；登记和维护状态仍只在内存中保存。
+- 不声明 `services` 时只提供静态下载。自定义服务在 `services.http.provider` 指定本实验 `services/` 下的单个 Python 文件，在 `services.http.config` 填写该服务的配置。提供者文件计入本实验构建清单。只运行可信实验：`plan --resolved` 也会以普通用户执行提供者校验。
 
-在实验目录运行 `bash lab.sh plan --commands` 查看合并后的机器参数。只检查一台时加 `--machine C2`。示例见 [LAB-05 声明](../LAB-05/lab.yaml) 和 [初次注册模板](../LAB-05/config/default.ipxe)。
+### HTTP 扩展
+
+`service.py` 在独立进程中调用 `validate(config, machines, dhcp, assets)` 校验配置和资源引用（`assets` 为发布名到类型的映射）。构建 iPXE 文件时，公共层替换 `@SERVER@`，再调用 `render_ipxe(config, template)` 返回文本。HTTP 绑定端口并降权后调用 `configure_http(server, config)`，不传机器清单。`lab.sh service -- ...` 在当前会话网络中以普通用户调用 `command(address, port, *args)`。
+
+[LAB-05 服务](../../../labs/LAB-05/services/registry.py) 自行定义 `initialScript`、`maintenanceScript` 和 `products` 映射，校验身份并展开 `@PRODUCT@`、`@ROLE@`。实验自己的 `lab.sh` 保留 `maintenance --mac` 入口。注册状态只在内存中保存。
+
+在实验目录运行 `bash lab.sh plan --commands` 查看合并后的机器参数。只检查一台时加 `--machine C2`。示例见 [LAB-05 声明](../../../labs/LAB-05/lab.yaml) 和 [初次注册模板](../../../labs/LAB-05/config/default.ipxe)。
+
+## DHCP 分派
+
+`network.dhcp` 继承 [公共默认值](../../../labs/defaults.yaml)。`matches` 的键是标签名，每项指定一个 `vendorClass`、`userClass` 或 `clientArch`（0–65535）。`bootTags` 按启动方式列出必须同时满足的标签，`"!标签"` 表示排除，需加引号。只生成实际下发文件所用的匹配条件。
+
+- `bootFiles` 按机器指定 HTTP/PXE 文件，额外匹配机器 MAC。MAC 标签默认是机器名，可用 `macTags: {C1: desk}` 改名。`bootFiles: {}` 只分配地址。
+- `bootRules` 按请求能力指定文件，不匹配 MAC，与 `bootFiles` 互斥。按声明顺序输出规则，重叠条件应显式排除。[LAB-05](../../../labs/LAB-05/lab.yaml) 用 `pxe: [pxe, x64, "!ipxe"]` 避免重复加载第一阶段，原 `bootRules.uefiX64Pxe` 改为 `bootRules.pxe`。只需改变架构码时，覆盖 `matches: {x64: {clientArch: 9}}` 即可。
+- `pxe` 文件启用 TFTP；`http` 和 `ipxe` 使用实验 HTTP 地址。`forceOptions` 按标签强制下发选项；任一生效匹配声明 `noOverride: true` 时，dnsmasq 全局启用 `dhcp-no-override`。`suppressOptions` 和 `logDhcp` 分别控制不下发的默认选项和 DHCP 日志。
 
 ## 从 YAML 追踪一次启动
 
-以 LAB-05 的 C3 为例，先读 `../LAB-05/lab.yaml` 中的 `machines.C3`、`network.dhcp.bootRules` 和 `publish`。
+以 LAB-05 的 C3 为例，先读 [LAB-05 的声明](../../../labs/LAB-05/lab.yaml)中的 `machines.C3`、`network.dhcp.bootRules` 和 `publish`。
 
 1. `declarations.py` 定义了 `Lab`、`Machine` 和两种 DHCP 策略。字段名保留 YAML 的拼写。`schema.py` 检查重复键，将展开后的声明绑定到 dataclass，检查字段集合、标量类型、范围和枚举。C3 从公共配置继承 `disk: null`，即无盘。
 2. `resolve.py` 的 `resolve()` 检查跨资源引用。`bootRules` 选择按请求能力分派的策略，C3 先通过 TFTP 获取 `snponly.efi`，进入 iPXE 后再通过 HTTP 获取 `entry.ipxe`。这一步不访问磁盘或启动进程。
 3. `model.py` 的 `declaration()` 读取、合并、绑定和解析声明，返回展开的字典和 `ResolvedLab`。`verify_sources()` 检查文件和摘要。旧的 `load()` 仍返回可修改的完整字典。
 4. `plan.py` 展示计划，`build.py` 编排构建。`publish.py` 复制加载器并渲染脚本，`firmware.py` 写入并读回 C3 的 OVMF 变量。C2 通过 SeaBIOS 加载网卡 ROM，不生成 OVMF 变量。需要磁盘的实验由 `storage.py` 制作样本。
-5. `lab.py` 处理命令行、权限和锁。`runtime.py` 管理会话与进程，`network.py` 配置网桥、TAP、dnsmasq 和静态 HTTP 服务，`qemu.py` 为计划与启动生成相同的虚拟机参数。`registry.py` 按声明在同一 HTTP 服务中提供静态下载和内存注册。`maintenance --mac` 进入会话网络命名空间，向同一地址和端口发送 `POST /maintenance/MAC`。只接受来自服务自身地址的改派请求，改派只影响当前会话中的已登记设备。
+5. `lab.py` 处理命令行、权限和锁。`runtime.py` 管理会话与进程，`network.py` 配置网桥、TAP、dnsmasq 和 HTTP 服务，`qemu.py` 为计划与启动生成相同的虚拟机参数。LAB-05 的 HTTP 扩展在同一端口提供静态下载和内存注册，只接受来自服务自身地址的改派请求。
 
 ## 扩展规则
 
@@ -62,7 +76,7 @@ python3 -B -m unittest discover -s tests -v
 (cd ../LAB-05 && bash lab.sh plan --commands)
 ```
 
-构建清单包含本目录顶层的 Python 文件。修改后需重新构建要运行的实验。以下命令会替换各实验的 `build/`，需要保留旧产物时请在独立副本中执行。
+构建清单包含 `labs/infra` 顶层的 Python 文件。修改后需重新构建要运行的实验。以下命令会替换各实验的 `build/`，需要保留旧产物时请在独立副本中执行。
 
 ```bash
 set -e

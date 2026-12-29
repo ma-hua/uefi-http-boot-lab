@@ -31,7 +31,7 @@ figcaption{font-weight:bold;margin-bottom:8px}.diagram{overflow-x:auto}
 <header><small>LAB 05　 /　 三机对照　 /　 按请求能力分派</small>
 <h1>同一台客户机，为什么会收到两个不同的启动文件？</h1>
 先验证 DHCP 如何识别当前启动环境，再保持 DHCP 运行，在线切换下一次启动的角色。</header>
-<nav><a href="../../HTTP-Boot-Lab.html">实验首页</a>　<a href="lab.yaml">资源声明</a>　<a href="#architecture">架构</a>　<a href="#flow">流程</a>　<a href="#start">启动</a>　<a href="#switch">在线切换</a>　<a href="#check">记录</a></nav>
+<nav><a href="../index.html">实验首页</a>　<a href="../../labs/LAB-05/lab.yaml">资源声明</a>　<a href="#architecture">架构</a>　<a href="#flow">流程</a>　<a href="#start">启动</a>　<a href="#switch">在线切换</a>　<a href="#check">记录</a></nav>
 <h2>01　先画出数据路径</h2>
 <p>本实验对照三种网络启动入口：DHCP 根据<strong>当前请求的能力</strong>决定启动文件，而不是根据客户机 MAC 决定角色。C2、C3 进入 iPXE 后，才通过 HTTP 查询注册表，首次登记或取得已有角色；在线改派改变的是后续查询结果，不改变 DHCP 规则。</p>
 <h3 id="architecture">实验系统架构</h3>
@@ -189,16 +189,16 @@ POST /maintenance/MAC               仅本机改派已登记设备，成功返�
 在线改派    52:54:00:42:00:02 → Gamma, GAMMA-002, maintenance.ipxe
 重启服务    无记录                              → default.ipxe</pre>
 <p>实验要验证的是：保持 DHCP 规则、启动入口和设备身份不变，只改表中一个脚本，C2 下次启动的结果就会变化，C3 不受影响。</p>
-<p>产品、角色和脚本路径由 <a href="lab.yaml">lab.yaml</a> 的 <code>registration</code> 声明。构建器用同一份映射展开<a href="config/default.ipxe">注册模板</a>，服务端按该映射检查注册。可查看<a href="build/www/default.ipxe">构建后的脚本</a>。</p>
+<p>产品、角色和脚本路径由 <a href="../../labs/LAB-05/lab.yaml">lab.yaml</a> 的 <code>services.http.config</code> 声明。实验的 HTTP 扩展用同一份映射展开<a href="../../labs/LAB-05/config/default.ipxe">注册模板</a>并检查注册。可查看<a href="../../labs/LAB-05/build/www/default.ipxe">构建后的脚本</a>。</p>
 <h2>02　准备资源</h2>
-<p>从仓库根目录操作。按 <a href="../../QuickStart.md">Quick Start</a> 准备 Ubuntu 22.04 x86-64、KVM、TUN/TAP、kvm 组、WSLg 或图形桌面，导入指定版本 OVMF。在<a href="../defaults.yaml">公共配置</a>设置本机普通用户名，或在<a href="lab.yaml">实验声明</a>中覆盖 <code>hostUser</code>。仅运行服务和客户机、切换配置时用 sudo。</p>
+<p>从仓库根目录操作。按 <a href="../quickstart/QuickStart.md">Quick Start</a> 准备 Ubuntu 22.04 x86-64、KVM、TUN/TAP、kvm 组、WSLg 或图形桌面，导入指定版本 OVMF。在<a href="../../labs/defaults.yaml">公共配置</a>设置本机普通用户名，或在<a href="../../labs/LAB-05/lab.yaml">实验声明</a>中覆盖 <code>hostUser</code>。仅运行服务和客户机、切换配置时用 sudo。</p>
 <pre>sudo apt install seabios ipxe-qemu ipxe qemu-system-gui
 bash labs/LAB-05/lab.sh plan --resolved
 bash labs/LAB-05/prepare.sh
 bash labs/LAB-05/lab.sh plan --commands
 bash labs/LAB-05/lab.sh build
 bash labs/LAB-05/lab.sh check</pre>
-<p><a href="prepare.sh">导入脚本</a>按 SHA-256 检查 SeaBIOS 1.15.0-1、Ubuntu iPXE / ipxe-qemu 1.21.1+git-20220113.fbbdc3926-0ubuntu1。也可向脚本传入从 ipxe 软件包解出的 snponly.efi 路径。若摘要不符，核对包版本与已有副本，不要跳过校验。检查 plan：只有 C1、C3 有 pflash；只有 C2 有网卡 ROM。</p>
+<p><a href="../../labs/LAB-05/prepare.sh">导入脚本</a>按 SHA-256 检查 SeaBIOS 1.15.0-1、Ubuntu iPXE / ipxe-qemu 1.21.1+git-20220113.fbbdc3926-0ubuntu1。也可向脚本传入从 ipxe 软件包解出的 snponly.efi 路径。若摘要不符，核对包版本与已有副本，不要跳过校验。检查 plan：只有 C1、C3 有 pflash；只有 C2 有网卡 ROM。</p>
 <p>C2 的 <code>firmware.bootDevices: [network]</code> 生成 <code>-boot order=n</code>。<code>menu: firmware-default</code> 不设置菜单开关或等待时间。<code>serialPort: 0x3F8</code> 选择 COM1。网卡 ROM 和 <code>disableLegacy</code> 单独在 <code>nic</code> 中声明。C1、C3 使用 OVMF 变量而非 SeaBIOS 设备顺序。</p>
 <h2 id="start">03　四个终端，首次启动</h2>
 <b>S · 单独保留这个窗口，等 READY 后记下会话路径</b>
@@ -227,7 +227,7 @@ ps -p "$(python3 -c 'import json; print(json.load(open("labs/LAB-05/evidence/lat
 <h2 id="check">05　证据与判读</h2>
 <p>在仓库根目录下检查抓包。将 SESSION 替换为 S 输出的会话目录（相对于 labs/LAB-05）。对照同一 MAC 的请求、事务 ID 与应答中的启动文件。区分 DHCP 重传与真实的阶段变化。</p>
 <pre>tcpdump -nn -vvv -r labs/LAB-05/SESSION/boot.pcap 'udp port 67 or udp port 68'</pre>
-<p>到 <a href="evidence/">evidence</a> 中查看对应会话的 dhcp.log、http.log、boot.pcap 和各次启动的 launch.yaml、console.log。用 MAC 和租约 IP 串联请求。HTTP 200 只能证明下载，不能代替屏幕标记。</p>
+<p>到 <a href="../../labs/LAB-05/evidence/">evidence</a> 中查看对应会话的 dhcp.log、http.log、boot.pcap 和各次启动的 launch.yaml、console.log。用 MAC 和租约 IP 串联请求。HTTP 200 只能证明下载，不能代替屏幕标记。</p>
 <details><summary>排错与反例</summary>
 <ul><li>C3 重复下载 snponly.efi：检查 DHCP option 77 是否为 iPXE，原生 PXE 规则必须排除 iPXE。C2 不应有该下载。</li>
 <li>HTTP 403：检查产品是否受支持、角色是否匹配，以及身份是否与本次首次登记一致。可停止 S，临时把 C2 的 product 改为 Unknown，重新 build、check、启动 S 和 C2；应拒绝且不写入登记。还原后再构建。</li>
@@ -241,8 +241,8 @@ C3 地址 / TFTP / iPXE DHCP / 注册 / 屏幕：
 新会话 / 拒绝与恢复：</textarea>
 <button id="save">保存记录为 TXT</button>　关闭前请保存。
 <h2>06　材料与源码</h2>
-<p><a href="lab.sh">入口</a> · <a href="src/one.c">控制组 EFI</a> · <a href="config/entry.ipxe">查询</a> · <a href="config/default.ipxe">注册</a> · <a href="config/gamma.ipxe">Gamma</a> · <a href="config/delta.ipxe">Delta</a> · <a href="config/maintenance.ipxe">维护</a></p>
-<p><a href="../infra/network.py">DHCP 规则</a> · <a href="../infra/registry.py">注册表</a> · <a href="../infra/lab.py">运行器</a> · <a href="build/dhcp.conf">生成配置</a> · <a href="build/manifest.yaml">构建清单</a></p>
+<p><a href="../../labs/LAB-05/lab.sh">入口</a> · <a href="../../labs/LAB-05/src/one.c">控制组 EFI</a> · <a href="../../labs/LAB-05/config/entry.ipxe">查询</a> · <a href="../../labs/LAB-05/config/default.ipxe">注册</a> · <a href="../../labs/LAB-05/config/gamma.ipxe">Gamma</a> · <a href="../../labs/LAB-05/config/delta.ipxe">Delta</a> · <a href="../../labs/LAB-05/config/maintenance.ipxe">维护</a></p>
+<p><a href="../../labs/infra/network.py">DHCP 规则</a> · <a href="../../labs/LAB-05/services/registry.py">注册表</a> · <a href="../../labs/infra/lab.py">运行器</a> · <a href="../../labs/LAB-05/build/dhcp.conf">生成配置</a> · <a href="../../labs/LAB-05/build/manifest.yaml">构建清单</a></p>
 <script>
 document.querySelectorAll("pre").forEach(block=>{
   const text=block.textContent;

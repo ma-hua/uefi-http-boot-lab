@@ -2,7 +2,7 @@
 
 This guide sets up the project on Windows using WSL2 and Ubuntu 22.04, then builds and runs LAB-04B. The same build and test workflow applies to the other labs.
 
-**LAB-05 and full-suite builds:** After importing OVMF, run `sudo apt install seabios ipxe-qemu ipxe qemu-system-gui` and `bash labs/LAB-05/prepare.sh`. Follow the [three-client manual](labs/LAB-05/manual.html). Use WSLg or a graphical Linux session to see iPXE markers; serial logs alone may not show them.
+**LAB-05 and full-suite builds:** After importing OVMF, run `sudo apt install seabios ipxe-qemu ipxe qemu-system-gui` and `bash labs/LAB-05/prepare.sh`. Follow the [three-client manual](../lab-05/manual.html). Use WSLg or a graphical Linux session to see iPXE markers; serial logs alone may not show them.
 
 The full labs require an x86-64 Ubuntu environment with working KVM and TUN/TAP devices. WSL2 does not guarantee KVM access on every Windows machine. If KVM is unavailable, use a Linux host with hardware virtualization enabled; the full YAML labs cannot run without it.
 
@@ -73,7 +73,7 @@ dpkg-deb -x ovmf_2024.02-2ubuntu0.10_all.deb /tmp/uefi-lab-ovmf
 bash labs/import-firmware.sh /tmp/uefi-lab-ovmf/usr/share/OVMF
 ```
 
-The import script checks the firmware against the effective SHA-256 values from [defaults.yaml](labs/defaults.yaml) and the lab's overrides. It does not overwrite existing copies. If a check fails, verify the package version and any existing local firmware rather than bypassing the check.
+The import script checks the firmware against the effective SHA-256 values from [defaults.yaml](../../labs/defaults.yaml) and the lab's overrides. It does not overwrite existing copies. If a check fails, verify the package version and any existing local firmware rather than bypassing the check.
 
 ## 5. Set the local Ubuntu username
 
@@ -98,7 +98,7 @@ bash labs/LAB-04B/lab.sh check
 
 `plan --resolved` prints the merged YAML even before firmware import. `plan --commands` previews the generated commands. `build` saves `build/resolved.yaml` and creates the EFI files, firmware variables, DHCP configuration, and sample disks. `check` verifies the build manifest, inputs, tools, and firmware variables. Successful build and check commands report `BUILD OK` and `CHECK OK`.
 
-The expected tool versions are recorded in [toolchain.lock](labs/infra/toolchain.lock). The build may report version differences if your Ubuntu package versions differ from the tested baseline.
+The expected tool versions are recorded in [toolchain.lock](../../labs/infra/toolchain.lock). The build may report version differences if your Ubuntu package versions differ from the tested baseline.
 
 ### Optional: show QEMU graphics windows
 
@@ -161,4 +161,4 @@ python3 -B labs/test_infra.py
 
 The tests inspect build outputs and do not boot virtual machines. Generated files, firmware, disk images, logs, and packet captures are local and excluded from Git.
 
-For experiment details, see each lab's `manual.html`. For the architecture and implementation, start with [README.md](README.md).
+For experiment details, see the [lab manuals](../../README.md#实验手册). For the architecture and implementation, start with the [project guide](../reference/overview.md).

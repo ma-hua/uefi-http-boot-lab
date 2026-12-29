@@ -1,18 +1,27 @@
 lab: LAB-05
-registration:
-  initialScript: default.ipxe
-  maintenanceScript: maintenance.ipxe
-  products:
-    Gamma: {role: gamma, script: gamma.ipxe}
-    Delta: {role: delta, script: delta.ipxe}
+services:
+  http:
+    provider: services/registry.py
+    config:
+      initialScript: default.ipxe
+      maintenanceScript: maintenance.ipxe
+      products:
+        Gamma: {role: gamma, script: gamma.ipxe}
+        Delta: {role: delta, script: delta.ipxe}
 platform:
   display: gtk
 
 network:
   dhcp:
+    matches:
+      ipxe: {userClass: iPXE}
+      x64: {clientArch: 7}
+    bootTags:
+      ipxe: [ipxe]
+      pxe: [pxe, x64, "!ipxe"]
     bootRules:
       ipxe: entry.ipxe
-      uefiX64Pxe: snponly.efi
+      pxe: snponly.efi
 
 publish:
   one.efi: {efi: src/one.c}

@@ -18,6 +18,17 @@ network:
     enabled: true
     pool: [192.0.2.101, 192.0.2.150]
     lease: 10m
+    logDhcp: true
+    suppressOptions: [3, 6]
+    matches:
+      web:
+        vendorClass: HTTPClient
+        noOverride: true
+        forceOptions: {60: HTTPClient}
+      pxe: {vendorClass: PXEClient}
+    bootTags:
+      http: [web]
+      pxe: [pxe]
 
 machineDefaults:
   vcpus: 1

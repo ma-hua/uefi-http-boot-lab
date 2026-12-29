@@ -1,108 +1,26 @@
-# UEFI HTTP Boot Lab · Infrastructure as Code
+# UEFI HTTP Boot Lab
 
-这是我的网络启动自学项目。我想弄清楚，从按下电源到执行第一段 EFI 程序，固件、DHCP 和 HTTP 服务各自决定了什么。
+网络启动自学项目：通过可复现的实验，观察固件、DHCP 和 HTTP 在启动 EFI 程序时各自的作用。
 
-[公共默认配置](labs/defaults.yaml) 定义平台、网络和机器的基础参数，各实验的 `lab.yaml` 只写差异、机器身份和实验资源。用同一套工具预览、构建和检查环境，再从串口和网络请求验证自己的猜想。比如在 LAB 04B 中，两台机器看到相同的磁盘内容，却给出不同的判断。
+## 开始使用
 
-[快速开始](QuickStart.md) · [实验结果](RESULTS.md) · [MIT](LICENSE)
+- [快速开始](docs/quickstart/QuickStart.md)：在 Windows/WSL2 或 Ubuntu 中准备环境并运行 LAB-04B。
+- [项目与运行说明](docs/reference/overview.md)：环境要求、固件导入、构建、运行和源码入口。
+- [网页实验总览](docs/index.html)：克隆仓库后在浏览器中打开；GitHub 文件页面显示 HTML 源码。
 
-克隆后用浏览器打开根目录的 [HTTP-Boot-Lab.html](HTTP-Boot-Lab.html)，可以浏览图解、操作手册和源码。GitHub 文件页显示 HTML 源码。生成文件和运行记录的链接在本地完成对应步骤后才可用。
+## 实验手册
 
-| 实验声明 | 要验证的问题 | 操作手册 |
-|---|---|---|
-| [01](labs/LAB-01/lab.yaml) | 写入固件 URI 后，还需要 DHCP 吗？ | [地址与启动文件](labs/LAB-01/manual.html) |
-| [02](labs/LAB-02/lab.yaml) | 固件 URI、HTTP 和 PXE 分别选哪个文件？ | [启动顺序](labs/LAB-02/manual.html) |
-| [03](labs/LAB-03/lab.yaml) | EFI 能读到模拟的 SMBIOS 序列号吗？ | [序列号比对](labs/LAB-03/manual.html) |
-| [04](labs/LAB-04/lab.yaml) | GRUB 能在启动内核前检查磁盘状态吗？ | [网络时序与磁盘判断](labs/LAB-04/manual.html) |
-| [04B](labs/LAB-04B/lab.yaml) | 两个固定 URI 能否在同一网络独立启动？ | [双机对照](labs/LAB-04B/manual.html) |
-| [05](labs/LAB-05/lab.yaml) | 固件 URL、BIOS iPXE 和 UEFI PXE 如何共存？ | [按 SMBIOS 注册与在线切换脚本](labs/LAB-05/manual.html) |
+| 实验 | 要验证的问题 |
+|---|---|
+| [LAB-01](docs/lab-01/manual.html) | 写入固件 URI 后，还需要 DHCP 吗？ |
+| [LAB-02](docs/lab-02/manual.html) | 固件 URI、HTTP 和 PXE 分别选哪个文件？ |
+| [LAB-03](docs/lab-03/manual.html) | EFI 能读到模拟的 SMBIOS 序列号吗？ |
+| [LAB-04](docs/lab-04/manual.html) | GRUB 能在启动内核前检查磁盘状态吗？ |
+| [LAB-04B](docs/lab-04b/manual.html) | 两个固定 URI 能否在同一网络独立启动？ |
+| [LAB-05](docs/lab-05/manual.html) | 固件 URL、BIOS iPXE 和 UEFI PXE 如何共存？ |
 
-## 1. 准备环境
+实验代码、声明和运行资源仍在 [labs](labs/)；网页中指向构建产物和运行记录的链接需完成相应步骤后才能打开。
 
-以下命令在 Ubuntu x86-64 中执行。验证环境使用 WSL2、Ubuntu 22.04、QEMU 6.2 和来自 Ubuntu 24.04 的 OVMF 2024.02。查看[工具版本基线](labs/infra/toolchain.lock)。版本差异会在构建时提示。运行虚拟机需要 KVM、TUN/TAP、kvm 组和 sudo 权限。Windows/WSL2 的本地开发环境步骤见[快速开始](QuickStart.md)。
+## 参考资料
 
-```bash
-git clone --branch refactor/iac-2-draft https://github.com/ma-hua/uefi-http-boot-lab.git
-cd uefi-http-boot-lab
-sudo apt update
-sudo apt install python3 python3-yaml python3-virt-firmware qemu-system-x86 dnsmasq-base iproute2 tcpdump util-linux gcc-mingw-w64-x86-64-posix binutils-mingw-w64-x86-64 grub-common grub-efi-amd64-bin e2fsprogs mtools parted
-ls -l /dev/kvm /dev/net/tun
-getent group kvm
-```
-
-用普通用户运行构建。把 [defaults.yaml](labs/defaults.yaml) 中的 `hostUser` 从 `mahua` 改成 `id -un` 显示的本地普通用户名，或仅在目标实验的 `lab.yaml` 顶层添加 `hostUser` 覆盖。仅在本地修改，提交前恢复占位值。不要使用 root 作为 hostUser。
-
-无需导入固件即可查看合并后的完整声明：
-
-```bash
-bash labs/LAB-03/lab.sh plan --resolved
-```
-
-### 导入固件
-
-固件不随仓库分发。准备 Ubuntu 24.04 的 ovmf 软件包版本 `2024.02-2ubuntu0.10` 中的 OVMF_CODE_4M.fd 和 OVMF_VARS_4M.fd。在安装了该版本的系统中，两者位于 /usr/share/OVMF/。也可以在 Ubuntu 22.04 解包已有的对应 .deb，不必替换系统固件。
-
-```bash
-dpkg-deb -x /path/to/ovmf.deb /tmp/uefi-lab-ovmf
-bash labs/import-firmware.sh /tmp/uefi-lab-ovmf/usr/share/OVMF
-```
-
-若系统已经装有匹配的固件，直接执行 `bash labs/import-firmware.sh`。脚本按每份 YAML 中的 SHA-256 核对源文件和本地副本，不覆盖已有文件。出现摘要不符时检查版本及旧副本。Ubuntu 22.04 默认固件与本实验固定的版本不同。
-
-## 2. 先读计划，再构建
-
-**LAB 05 或全量构建**还需要 Ubuntu 22.04 的 SeaBIOS、iPXE ROM 和 snponly.efi。完成上方 OVMF 导入后执行：
-
-```bash
-sudo apt install seabios ipxe-qemu ipxe qemu-system-gui
-bash labs/LAB-05/prepare.sh
-```
-
-按[三机实验手册](labs/LAB-05/manual.html)验证。DHCP 只根据请求中的 iPXE、PXEClient 和架构信息分派，无设备映射。C1 使用固定 URL，C2 直接获得脚本，C3 先加载 snponly.efi，再以同一 MAC 获取脚本。注册与维护状态只在服务内存中保存，重启即清空。
-
-在仓库根目录运行。以 LAB 04B 为例，`machineDefaults` 指定两台机器共用的内存、固件交互方式和磁盘；每台机器单独指定启动 URL。可在 `machines.C2` 下添加 `memoryMiB: 2048` 只改变 C2。
-
-```bash
-bash labs/LAB-04B/lab.sh plan --commands
-bash labs/LAB-04B/lab.sh build
-bash labs/LAB-04B/lab.sh check
-```
-
-plan 只预览；build 保存合并后的 `build/resolved.yaml` 并生成 DHCP 配置、EFI、固件变量和所需的模拟盘；check 检查清单和启动变量。查看本地 build/manifest.yaml 了解输入、输出摘要和工具版本。修改公共默认配置后，需重新构建要运行的实验。磁盘 UUID 等可能变化。
-
-## 3. 在三个终端运行双机实验
-
-每个终端都从仓库根目录开始。先在 S 启动隔离网络，看到 READY 后保留窗口。
-
-```bash
-sudo bash labs/LAB-04B/lab.sh server
-```
-
-在另外两个终端分别运行一条命令。
-
-```bash
-sudo bash labs/LAB-04B/lab.sh C1
-sudo bash labs/LAB-04B/lab.sh C2
-```
-
-对照串口的 DECISION 与 Reason。查看 labs/LAB-04B/evidence/ 下同一会话的 http.log、dhcp.log、boot.pcap 和各客户端的 launch.yaml、console.log。每台客户端按 Ctrl+A，松开后按 x 退出，最后在 S 按 Ctrl+C。每次启动使用独立磁盘快照，GRUB 仅打印判断。
-
-## 4. 检查全部实验
-
-```bash
-set -e
-for lab in labs/LAB-*/lab.sh; do
-  bash "$lab" plan
-  bash "$lab" build
-  bash "$lab" check
-done
-python3 -B labs/test_infra.py
-```
-
-测试会读取构建产物，不启动客户机。运行记录、抓包、固件、可选安装介质和磁盘均留在本地。LAB 04 只保留 GRUB 判断实验，未打包安装器。
-
-## 5. 读源码
-
-先看[机器声明与注册策略](labs/infra/README.md)和[迁移前审计](labs/infra/AUDIT.md)。每台机器声明固件、网卡 ROM 和启动顺序，可覆盖共享平台参数。LAB-05 的产品、角色和脚本映射来自实验声明。
-
-从 [model.py](labs/infra/model.py) 看声明校验，[network.py](labs/infra/network.py) 看 DHCP 生成，接着读 [firmware.py](labs/infra/firmware.py) 中的启动项编码、[build.py](labs/infra/build.py) 中的镜像制作，最后到 [qemu.py](labs/infra/qemu.py) 和 [runtime.py](labs/infra/runtime.py) 看机器参数和会话记录。
+[实验结果](docs/reference/RESULTS.md) · [基础设施说明](docs/reference/infra/README.md) · [迁移前审计](docs/reference/infra/AUDIT.md) · [MIT 许可](LICENSE)

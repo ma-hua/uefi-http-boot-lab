@@ -1,18 +1,65 @@
 """按实验声明提供内存注册、iPXE 脚本分派和本机维护。"""
+import argparse
+from dataclasses import dataclass
 from functools import partial
 from http.client import HTTPConnection
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-import json
-import os
+from http.server import SimpleHTTPRequestHandler
 from pathlib import Path
 import re
-import sys
 from threading import Lock
 
-from declarations import Registration
+from declarations import Name, RelativePath
 from schema import bind, require
 
 MAC = re.compile(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class Assignment:
+    role: Name
+    script: RelativePath
+
+
+@dataclass(frozen=True)
+class Registration:
+    initialScript: RelativePath
+    maintenanceScript: RelativePath
+    products: dict[Name, Assignment]
+
+
+def policy(config):
+    return bind(Registration, config, "services.http.config")
+
+
+def validate(config, machines, dhcp, assets):
+    registration = policy(config)
+    require("ipxe" in dhcp.get("bootRules", {}), "注册服务需要 iPXE 启动规则")
+    require(registration.products, "products 不能为空")
+    scripts = [registration.initialScript, registration.maintenanceScript]
+    scripts.extend(item.script for item in registration.products.values())
+    for script in scripts:
+        require(assets.get(script) == "ipxe", f"缺少 iPXE 脚本 {script}")
+    for name, machine in machines.items():
+        if not {"ipxe", "pxe"}.intersection(machine["bootOrder"]):
+            continue
+        identity = machine.get("smbios")
+        require(identity, name + " 注册需要 SMBIOS")
+        product = identity["product"]
+        require(product in registration.products, name + " 未声明的 SMBIOS 产品 " + product)
+        require(re.fullmatch(r"[A-Za-z0-9_-]+", identity["serial"]), name + " 注册标识格式错误")
+
+
+def render_ipxe(config, template):
+    registration = policy(config)
+    lines = []
+    for line in template.splitlines(keepends=True):
+        if "@PRODUCT@" not in line and "@ROLE@" not in line:
+            lines.append(line)
+            continue
+        require("@PRODUCT@" in line and "@ROLE@" in line, "iPXE 产品模板需在同一行声明产品与角色")
+        for product, assignment in registration.products.items():
+            lines.append(line.replace("@PRODUCT@", product).replace("@ROLE@", assignment.role))
+    return "".join(lines)
 
 
 class Registry:
@@ -87,35 +134,25 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(data)
 
 
-def serve(address, user, port, policy):
-    import pwd
-    account = pwd.getpwnam(user)
-    handler = partial(Handler, directory=str(Path("build/www").resolve()))
-    with ThreadingHTTPServer((address, int(port)), handler) as server:
-        os.setgroups([])
-        os.setgid(account.pw_gid)
-        os.setuid(account.pw_uid)
-        server.host = address if int(port) == 80 else f"{address}:{port}"
-        server.registry = Registry(bind(Registration, json.loads(policy)))
-        print("HTTP registry ready", server.server_address)
-        server.serve_forever()
+def configure_http(server, config):
+    address, port = server.server_address
+    server.RequestHandlerClass = partial(Handler, directory=str(Path("build/www").resolve()))
+    server.host = address if port == 80 else f"{address}:{port}"
+    server.registry = Registry(policy(config))
 
 
-if __name__ == "__main__":
-    if sys.argv[1] == "maintenance":
-        address, port, mac = sys.argv[2:]
-        if not MAC.fullmatch(mac):
-            sys.exit("MAC 格式错误")
-        client = HTTPConnection(address, int(port), timeout=3)
-        try:
-            client.request("POST", f"/maintenance/{mac}")
-            response = client.getresponse()
-            if response.status == 404:
-                sys.exit("MAC 尚未注册")
-            if response.status != 204:
-                sys.exit(f"改派失败：HTTP {response.status} {response.reason}")
-            print("MAINTENANCE", mac)
-        finally:
-            client.close()
-    else:
-        serve(*sys.argv[1:])
+def command(address, port, *args):
+    parser = argparse.ArgumentParser(prog="lab.sh")
+    parser.add_argument("action", choices=["maintenance"])
+    parser.add_argument("--mac", required=True)
+    mac = parser.parse_args(args).mac
+    require(MAC.fullmatch(mac), "MAC 格式错误")
+    client = HTTPConnection(address, int(port), timeout=3)
+    try:
+        client.request("POST", f"/maintenance/{mac}")
+        response = client.getresponse()
+        require(response.status != 404, "MAC 尚未注册")
+        require(response.status == 204, f"改派失败：HTTP {response.status} {response.reason}")
+        print("MAINTENANCE", mac)
+    finally:
+        client.close()

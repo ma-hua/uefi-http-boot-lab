@@ -50,11 +50,15 @@
 
 ### 4. registry.py — A：LAB-05 的业务直接存在于公共目录
 
+> **后续修复**：注册平台、策略类型、身份校验、模板展开和维护命令已移至 [LAB-05 服务](../../../labs/LAB-05/services/registry.py)，由 [实验声明](../../../labs/LAB-05/lab.yaml) 的 `services.http` 选择。下列记录及第 2、3、8、11、12 项中的注册耦合描述均为迁移前状态。
+
 - 16–41：仅接受 `Gamma`、`Delta`，角色必须等于产品小写；序列号字符集固定。小写 MAC 作键，首次查询返回 `default`，注册后绑定产品与序列号，冲突拒绝，维护改派为 `maintenance`。仅进程内保存。与 `labs/LAB-05/config/default.ipxe:3` 重复定义产品映射。
 - 44–82：固定 `/lookup`、`/register`、`/maintenance` 路径、参数个数与顺序；响应固定 `#!ipxe` 和 `chain http://<host>/<角色>.ipxe`。脚本名来自字符串拼接，不读取 `publish` 映射。与 `entry.ipxe:4`、`default.ipxe:12` 约定相同。只允许来自服务自身地址的维护请求是保护措施，不能当成普通开关移除。
 - 85–116：固定静态根、线程服务、内存注册表、端口 80 的格式化规则、维护客户端 POST 与 3 秒超时。降权和 HTTP 状态码处理是实现约束。
 
 ### 5. network.py — A/B：配置声明了文件，不等于声明了匹配规则
+
+> **后续修复（DHCP 分派）**：下列前两项中的匹配、标签、选项与启动文件策略已迁至 [公共默认值](../../../labs/defaults.yaml) 和各实验声明。见 [LAB-05](../../../labs/LAB-05/lab.yaml) 的 `matches`、`bootTags`、`bootRules` 及 [配置说明](README.md#dhcp-分派)。TFTP 仅在声明 PXE 文件时启用。dnsmasq 后端、禁用 DNS、接口隔离及静态站点实现未变。
 
 - 12–26：固定 dnsmasq，禁用 DNS 服务、抑制默认网关/DNS 选项、绑定接口、记录 DHCP。能力分派固定开启 TFTP，匹配 user class `iPXE`、vendor class `PXEClient`、架构码仅 7；排除已进入 iPXE 的请求后才下发 EFI。7 而非 9 是当前实现和测试选择，不是所有固件的通用要求。
 - 27–41：按 MAC 策略固定 `HTTPClient`、强制 option 60、`dhcp-no-override`、PXEClient 及标签组合。协议标识与编号可保留在后端，启用哪些规则、优先级、服务和目标应可见。LAB-05 的能力分派没有按 C2/C3 的 MAC 写死分流。

@@ -38,7 +38,7 @@ LAB 01–03 为 2026 年 12 月 19–20 日的历史实验摘要，时间取自�
 
 ## 00 · 没有硬盘，UEFI 还能记住什么？
 
-[环境准备](QuickStart.md) · 历史实验在 WSL2 的 Ubuntu 24.04 上使用 QEMU 8.2.2、TCG 和 OVMF 2024.02-2ubuntu0.10。三轮分别启动新的 QEMU 进程，使用同一份只读固件，不挂载虚拟硬盘和网卡。
+[环境准备](../quickstart/QuickStart.md) · 历史实验在 WSL2 的 Ubuntu 24.04 上使用 QEMU 8.2.2、TCG 和 OVMF 2024.02-2ubuntu0.10。三轮分别启动新的 QEMU 进程，使用同一份只读固件，不挂载虚拟硬盘和网卡。
 
 | 轮次 | 变量文件 | UEFI Shell 操作 | 串口实测 |
 |---|---|---|---|
@@ -88,7 +88,7 @@ Stopped before next stage.
 
 ## 04 · GRUB 在加载内核前能读到什么？
 
-[现版手册](labs/LAB-04/manual.html) · 下表来自早期独立脚本的复测。使用 Ubuntu 22.04、QEMU 6.2、KVM、GRUB 2.06、virt-fw-vars 24.1.1 和 Ubuntu 24.04 提供的 OVMF 2024.02-2ubuntu0.10。固定远端目标为 2.0.0，每轮替换一块模拟盘。
+[现版手册](../lab-04/manual.html) · 下表来自早期独立脚本的复测。使用 Ubuntu 22.04、QEMU 6.2、KVM、GRUB 2.06、virt-fw-vars 24.1.1 和 Ubuntu 24.04 提供的 OVMF 2024.02-2ubuntu0.10。固定远端目标为 2.0.0，每轮替换一块模拟盘。
 
 | 磁盘 | 本地版本 | 本地状态 | 串口实测 | 原因 |
 |---|---|---|---|---|
