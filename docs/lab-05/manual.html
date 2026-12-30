@@ -198,7 +198,7 @@ bash labs/LAB-05/prepare.sh
 bash labs/LAB-05/lab.sh plan --commands
 bash labs/LAB-05/lab.sh build
 bash labs/LAB-05/lab.sh check</pre>
-<p><a href="../../labs/LAB-05/prepare.sh">导入脚本</a>按 SHA-256 检查 SeaBIOS 1.15.0-1、Ubuntu iPXE / ipxe-qemu 1.21.1+git-20220113.fbbdc3926-0ubuntu1。也可向脚本传入从 ipxe 软件包解出的 snponly.efi 路径。若摘要不符，核对包版本与已有副本，不要跳过校验。检查 plan：只有 C1、C3 有 pflash；只有 C2 有网卡 ROM。</p>
+<p>实验验证时使用 SeaBIOS 1.15.0-1、Ubuntu iPXE / ipxe-qemu 1.21.1+git-20220113.fbbdc3926-0ubuntu1。<a href="../../labs/LAB-05/prepare.sh">导入脚本</a>不覆盖已有副本，也可传入从 ipxe 软件包解出的 snponly.efi 路径。检查 plan：只有 C1、C3 有 pflash；只有 C2 有网卡 ROM。</p>
 <p>C2 的 <code>firmware.bootDevices: [network]</code> 生成 <code>-boot order=n</code>。<code>menu: firmware-default</code> 不设置菜单开关或等待时间。<code>serialPort: 0x3F8</code> 选择 COM1。网卡 ROM 和 <code>disableLegacy</code> 单独在 <code>nic</code> 中声明。C1、C3 使用 OVMF 变量而非 SeaBIOS 设备顺序。</p>
 <h2 id="start">03　四个终端，首次启动</h2>
 <b>S · 单独保留这个窗口，等 READY 后记下会话路径</b>

@@ -6,7 +6,7 @@ import unittest
 
 import yaml
 
-from config.model import digest, expand, resolve_config, verify_sources
+from config.model import expand, resolve_config, verify_sources
 from providers.publish import publish, render_ipxe
 from config.schema import Loader
 from providers.service import validate
@@ -26,7 +26,8 @@ class PublishingTests(unittest.TestCase):
         self.script.write_text("#!ipxe\necho @SERVER@\n")
         self.provider = Path("services/site.py")
         self.provider.write_text("def configure_http(server, config): pass\n")
-        files = [*common["sha256"], "optional/loader.efi", "optional/data.bin"]
+        firmware = common["machineDefaults"]["firmware"]
+        files = [firmware["code"], firmware["template"], "optional/loader.efi", "optional/data.bin"]
         for name in files:
             Path(name).write_bytes(b"fixture\x00" + name.encode())
         self.data = expand(common, {
@@ -37,7 +38,6 @@ class PublishingTests(unittest.TestCase):
             "publish": {"boot": {"prebuiltEfi": "optional/loader.efi"},
                         "next": {"ipxe": str(self.script)},
                         "data.efi": {"file": "optional/data.bin"}},
-            "sha256": {name: digest(name) for name in files},
         })
 
     def enable_http(self):
@@ -52,8 +52,8 @@ class PublishingTests(unittest.TestCase):
         self.assertEqual(Path("www/next").read_text(), "#!ipxe\necho 192.0.2.1\n")
         self.data["publish"]["renamed.cfg"] = self.data["publish"].pop("next")
         self.assertEqual(resolve_config(self.data).assets["renamed.cfg"], lab.assets["next"])
-        Path("optional/loader.efi").write_bytes(b"changed")
-        with self.assertRaisesRegex(ValueError, "SHA-256"):
+        Path("optional/loader.efi").unlink()
+        with self.assertRaisesRegex(ValueError, "找不到"):
             verify_sources(lab)
 
     def test_file_suffix_never_grants_boot_capability(self):

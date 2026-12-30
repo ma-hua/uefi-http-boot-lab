@@ -268,7 +268,6 @@ class Lab:
     network: Network
     publish: dict[RelativePath, Recipe]
     machines: dict[ResourceName, Machine]
-    sha256: dict[RelativePath, Annotated[str, r"[0-9a-f]{64}"]]
     storage: Storage | None = None
     services: Services | None = None
 

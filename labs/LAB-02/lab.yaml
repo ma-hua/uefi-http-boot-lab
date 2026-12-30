@@ -1,14 +1,15 @@
-# LAB-02 · 固件 URL 与 DHCP 启动文件故意交叉
+# LAB-02 · C1 对照三种入口，C2 验证首选入口失败后的回退
 lab: LAB-02
 network:
   dhcp:
     bootFiles:
       C1: {http: two.efi, pxe: two.efi}
-      C2: {http: one.efi, pxe: one.efi}
+      C2: {http: two.efi, pxe: two.efi}
 
 publish:
   one.efi: {efi: src/one.c}
   two.efi: {efi: src/two.c}
+  fail.efi: {efi: src/fail.c}
 
 # uri 从固件读取 URL，http 和 pxe 从 DHCP 取得 HTTP 或 TFTP 目标。
 machines:
@@ -19,4 +20,4 @@ machines:
   C2:
     nic: {tap: tap2, mac: "52:54:00:42:00:02"}
     bootOrder: [uri, http, pxe]
-    httpBootUrl: http://192.0.2.1/two.efi
+    httpBootUrl: http://192.0.2.1/fail.efi

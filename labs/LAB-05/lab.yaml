@@ -55,8 +55,3 @@ machines:
     nic: {tap: tap3, mac: "52:54:00:42:00:03"}
     bootOrder: [pxe]
     smbios: {manufacturer: Lab, product: Delta, serial: DELTA-003, uuid: 51230000-1234-4123-8123-000000000003}
-
-sha256:
-  firmware/bios-256k.bin: 8f27163afee12e1334fa44b108a4bcce81ec06fb3261fbaa8e2543933933f110
-  firmware/pxe-virtio.rom: 866670fef47ba75834ad5dfb833f862d2585373db242a96773e68e023e5ccba3
-  optional/snponly.efi: e5a627adfb544c1581cd8ff257d8f952fb860abeedd6a8f21257b967896c9ddb

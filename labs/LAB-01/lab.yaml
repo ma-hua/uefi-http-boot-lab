@@ -7,6 +7,9 @@ network:
 publish:
   one.efi: {efi: src/one.c}
   two.efi: {efi: src/two.c}
+  three.efi:
+    grub: config/three.cfg
+    modules: [sleep, "true", serial, normal, efinet, net, echo]
 
 machineDefaults:
   firmware: {setup: ui-app}
@@ -27,4 +30,4 @@ machines:
       ipv4: static
       staticIpv4: {address: 192.0.2.13/24, gateway: 192.0.2.1}
     bootOrder: [uri]
-    httpBootUrl: http://192.0.2.1/one.efi
+    httpBootUrl: http://192.0.2.1/three.efi

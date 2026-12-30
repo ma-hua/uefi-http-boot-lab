@@ -62,6 +62,20 @@ class LabTests(unittest.TestCase):
         _, lab = self.open_lab("LAB-03")
         self.assertIn("serial=DELTA-001", " ".join(qemu.command(lab.spec, lab.selection("C1"), "vars.fd")))
 
+    def test_lab_02_c2_fallback_configuration(self):
+        cfg, lab = self.open_lab("LAB-02")
+        machine = lab.spec.machines["C2"]
+        selected = lab.selection("C2")
+        self.assertEqual(selected.order, ["uri", "http", "pxe"])
+        self.assertEqual([lab.entries["C2"][mode].filename for mode in selected.order],
+                         ["fail.efi", "one.efi", "one.efi"])
+        data = {v.name: v.data for v in firmware.records(cfg["lab"], machine, selected.order[0])}
+        self.assertEqual(data["BootOrder"], bytes.fromhex("000101010201"))
+        self.assertIn(b"/fail.efi", data["Boot0100"])
+        self.assertNotIn(b"http://", data["Boot0101"])
+        self.assertIn("dhcp-boot=tag:web,tag:mac-525400420002,http://192.0.2.1/one.efi",
+                      dhcp_config(lab).splitlines())
+
     def test_mixed_boot(self):
         cfg, lab = self.open_lab("LAB-05")
         lines = dhcp_config(lab).splitlines()

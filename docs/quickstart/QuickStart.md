@@ -62,9 +62,9 @@ sudo usermod -aG kvm "$USER"
 
 Running a lab's server and clients uses `sudo`; building and checking should be done as your ordinary user.
 
-## 4. Import the pinned OVMF firmware
+## 4. Import OVMF firmware
 
-Firmware is not included in the repository. Download the Ubuntu OVMF package version used by the lab and extract it locally:
+Firmware is not included in the repository. If your system has both 4M OVMF files in `/usr/share/OVMF`, run `bash labs/import-firmware.sh`. Otherwise, the following example extracts the Ubuntu package used in testing:
 
 ```bash
 curl -fLO https://archive.ubuntu.com/ubuntu/pool/main/e/edk2/ovmf_2024.02-2ubuntu0.10_all.deb
@@ -73,7 +73,7 @@ dpkg-deb -x ovmf_2024.02-2ubuntu0.10_all.deb /tmp/uefi-lab-ovmf
 bash labs/import-firmware.sh /tmp/uefi-lab-ovmf/usr/share/OVMF
 ```
 
-The import script checks the firmware against the effective SHA-256 values from [defaults.yaml](../../labs/defaults.yaml) and the lab's overrides. It does not overwrite existing copies. If a check fails, verify the package version and any existing local firmware rather than bypassing the check.
+Use a matching CODE and VARS pair from a trusted source. The import scripts do not overwrite existing copies. To switch firmware, move the old copies out of the lab first, import the new files, and rebuild.
 
 ## 5. Set the local Ubuntu username
 
@@ -96,9 +96,7 @@ bash labs/LAB-04B/lab.sh build
 bash labs/LAB-04B/lab.sh check
 ```
 
-`plan --resolved` prints the merged YAML even before firmware import. `plan --commands` previews the generated commands. `build` saves `build/resolved.yaml` and creates the EFI files, firmware variables, DHCP configuration, and sample disks. `check` verifies the build manifest, inputs, tools, and firmware variables. Successful build and check commands report `BUILD OK` and `CHECK OK`.
-
-The expected tool versions are recorded in [toolchain.lock](../../labs/infra/toolchain.lock). The build may report version differences if your Ubuntu package versions differ from the tested baseline.
+`plan --resolved` prints the merged YAML even before firmware import. `plan --commands` previews the generated commands. `build` saves `build/resolved.yaml` and creates the EFI files, firmware variables, DHCP configuration, and sample disks. `check` verifies the build manifest, inputs, and firmware variables. Successful build and check commands report `BUILD OK` and `CHECK OK`.
 
 ### Optional: show QEMU graphics windows
 

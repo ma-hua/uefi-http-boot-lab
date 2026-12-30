@@ -47,7 +47,7 @@ class DeclarationTests(unittest.TestCase):
         self.assertEqual(data["machines"]["C1"]["firmware"]["setup"], "paused-monitor")
         self.assertEqual(defaults["machineDefaults"]["firmware"]["setup"], "paused-serial")
 
-    def test_firmware_switch_drops_old_fields_and_unreferenced_pins(self):
+    def test_firmware_switch_drops_old_fields(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "defaults.yaml").write_bytes((LABS / "defaults.yaml").read_bytes())
@@ -59,11 +59,6 @@ class DeclarationTests(unittest.TestCase):
             path.write_text(yaml.safe_dump(local))
             data = read_yaml(path)
             self.assertEqual(data["machines"]["C2"]["firmware"], local["machines"]["C2"]["firmware"])
-            self.assertEqual(data["sha256"], local["sha256"])
-            local["sha256"]["firmware/unused.bin"] = "a" * 64
-            path.write_text(yaml.safe_dump(local))
-            with self.assertRaisesRegex(ValueError, "sha256"):
-                read_yaml(path)
 
     def test_unknown_machine_default_rejected(self):
         data = declaration("LAB-03")

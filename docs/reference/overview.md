@@ -19,7 +19,7 @@
 
 ## 1. 准备环境
 
-以下命令在 Ubuntu x86-64 中执行。验证环境使用 WSL2、Ubuntu 22.04、QEMU 6.2 和来自 Ubuntu 24.04 的 OVMF 2024.02。查看[工具版本基线](../../labs/infra/toolchain.lock)。版本差异会在构建时提示。运行虚拟机需要 KVM、TUN/TAP、kvm 组和 sudo 权限。Windows/WSL2 的本地开发环境步骤见[快速开始](../quickstart/QuickStart.md)。
+以下命令在 Ubuntu x86-64 中执行。验证环境使用 WSL2、Ubuntu 22.04、QEMU 6.2 和来自 Ubuntu 24.04 的 OVMF 2024.02。运行虚拟机需要 KVM、TUN/TAP、kvm 组和 sudo 权限。Windows/WSL2 的本地开发环境步骤见[快速开始](../quickstart/QuickStart.md)。
 
 ```bash
 git clone --branch refactor/iac-2-draft https://github.com/ma-hua/uefi-http-boot-lab.git
@@ -40,14 +40,14 @@ bash labs/LAB-03/lab.sh plan --resolved
 
 ### 导入固件
 
-固件不随仓库分发。准备 Ubuntu 24.04 的 ovmf 软件包版本 `2024.02-2ubuntu0.10` 中的 OVMF_CODE_4M.fd 和 OVMF_VARS_4M.fd。在安装了该版本的系统中，两者位于 /usr/share/OVMF/。也可以在 Ubuntu 22.04 解包已有的对应 .deb，不必替换系统固件。
+固件不随仓库分发。请从可信来源准备配套的 OVMF_CODE_4M.fd 和 OVMF_VARS_4M.fd。若两者已在 `/usr/share/OVMF/`，直接执行 `bash labs/import-firmware.sh`。也可以单独解包 .deb，不必替换系统固件。实验验证时使用的是 Ubuntu 24.04 的 ovmf `2024.02-2ubuntu0.10`。
 
 ```bash
 dpkg-deb -x /path/to/ovmf.deb /tmp/uefi-lab-ovmf
 bash labs/import-firmware.sh /tmp/uefi-lab-ovmf/usr/share/OVMF
 ```
 
-若系统已经装有匹配的固件，直接执行 `bash labs/import-firmware.sh`。脚本按每份 YAML 中的 SHA-256 核对源文件和本地副本，不覆盖已有文件。出现摘要不符时检查版本及旧副本。Ubuntu 22.04 默认固件与本实验固定的版本不同。
+导入脚本不覆盖已有文件。更换固件时，先移走实验中的旧副本，再导入并重新构建。
 
 ## 2. 先读计划，再构建
 
@@ -68,7 +68,7 @@ bash labs/LAB-04B/lab.sh build
 bash labs/LAB-04B/lab.sh check
 ```
 
-plan 只预览；build 保存合并后的 `build/resolved.yaml` 并生成 DHCP 配置、EFI、固件变量和所需的模拟盘；check 检查清单和启动变量。查看本地 build/manifest.yaml 了解输入、输出摘要和工具版本。修改公共默认配置后，需重新构建要运行的实验。磁盘 UUID 等可能变化。
+plan 只预览；build 保存合并后的 `build/resolved.yaml` 并生成 DHCP 配置、EFI、固件变量和所需的模拟盘；check 检查清单和启动变量。查看本地 build/manifest.yaml 了解输入和输出摘要。修改公共默认配置后，需重新构建要运行的实验。磁盘 UUID 等可能变化。
 
 ## 3. 在三个终端运行双机实验
 

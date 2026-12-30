@@ -1,6 +1,6 @@
-"""合并公共、实验和机器声明，检查资源及文件完整性。"""
+"""合并公共、实验和机器声明，检查资源路径和脚本格式。"""
 from copy import deepcopy
-from dataclasses import asdict, replace
+from dataclasses import asdict
 from hashlib import sha256
 from pathlib import Path
 
@@ -29,16 +29,16 @@ def digest(path):
 
 
 def firmware_inputs(spec: Lab) -> set[str]:
-    pins = set()
+    paths = set()
     for machine in spec.machines.values():
         fw = machine.firmware
         if isinstance(fw, Ovmf):
-            pins.update((fw.code, fw.template))
+            paths.update((fw.code, fw.template))
         else:
-            pins.add(fw.image)
+            paths.add(fw.image)
         if machine.nic.rom:
-            pins.add(machine.nic.rom)
-    return pins
+            paths.add(machine.nic.rom)
+    return paths
 
 
 def binary_inputs(lab: ResolvedLab) -> set[str]:
@@ -55,10 +55,6 @@ def verify_sources(lab: ResolvedLab):
         source(asset.source, asset.directory)
         if asset.kind == "ipxe":
             require(asset.source.read_text().startswith("#!ipxe\n"), f"{asset.source} 缺少 iPXE 脚本头")
-    pins = binary_inputs(lab)
-    require(spec.sha256.keys() == pins, "sha256 必须覆盖且仅覆盖全部二进制输入")
-    for path in pins:
-        require(digest(path) == spec.sha256[path], f"{path} SHA-256 不符")
 
 
 def merge(base: dict, overrides: dict) -> dict:
@@ -77,7 +73,7 @@ def merge(base: dict, overrides: dict) -> dict:
 def expand(defaults: dict, local: dict) -> dict:
     require(isinstance(defaults, dict), "defaults.yaml 应为映射")
     require(isinstance(local, dict), "lab.yaml 应为映射")
-    extra = defaults.keys() - {"hostUser", "platform", "network", "machineDefaults", "sha256"}
+    extra = defaults.keys() - {"hostUser", "platform", "network", "machineDefaults"}
     require(not extra, f"defaults.yaml 未知字段 {extra}")
     data = merge(defaults, local)
     common = data.pop("machineDefaults", {})
@@ -98,15 +94,10 @@ def declaration(path=Path("lab.yaml")) -> tuple[dict, ResolvedLab]:
     local = yaml.load(path.read_text(encoding="utf-8"), Loader=Loader)
     data = expand(defaults, local)
     lab = resolve_config(data)
-    required = binary_inputs(lab)
-    # 公共摘要是候选集；实验自己声明的多余摘要仍然视为错误。
-    pins = {k: v for k, v in lab.spec.sha256.items() if k in required or k in local.get("sha256", {})}
-    require(pins.keys() == required, "sha256 必须覆盖且仅覆盖全部二进制输入")
-    data["sha256"] = pins
     for name, machine in lab.spec.machines.items():
         if machine.platform is not None:
             data["machines"][name]["platform"] = asdict(lab.spec.platform_for(name))
-    return data, replace(lab, spec=replace(lab.spec, sha256=pins))
+    return data, lab
 
 
 def read_yaml(path=Path("lab.yaml")):

@@ -13,7 +13,7 @@
 | 实验 | 要验证的问题 |
 |---|---|
 | [LAB-01](docs/lab-01/manual.html) | 写入固件 URI 后，还需要 DHCP 吗？ |
-| [LAB-02](docs/lab-02/manual.html) | 固件 URI、HTTP 和 PXE 分别选哪个文件？ |
+| [LAB-02](docs/lab-02/manual.html) | UEFI 如何按 BootOrder 选择首选项，失败后如何回退？ |
 | [LAB-03](docs/lab-03/manual.html) | EFI 能读到模拟的 SMBIOS 序列号吗？ |
 | [LAB-04](docs/lab-04/manual.html) | GRUB 能在启动内核前检查磁盘状态吗？ |
 | [LAB-04B](docs/lab-04b/manual.html) | 两个固定 URI 能否在同一网络独立启动？ |

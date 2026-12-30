@@ -16,7 +16,7 @@
 
 ## 默认配置与覆盖顺序
 
-按优先级从低到高读取 [公共默认配置](../../../labs/defaults.yaml)、实验 `lab.yaml`、`machines.<名称>`。`hostUser`、`platform`、`network`、`machineDefaults` 和 `sha256` 可在实验中覆盖。两层 `machineDefaults` 先合并，再独立应用到每台机器；单机的 `platform` 覆盖实验平台。MAC、TAP、启动方式、发布资源和 DHCP 分派规则保留在实验内。
+按优先级从低到高读取 [公共默认配置](../../../labs/defaults.yaml)、实验 `lab.yaml`、`machines.<名称>`。`hostUser`、`platform`、`network` 和 `machineDefaults` 可在实验中覆盖。两层 `machineDefaults` 先合并，再独立应用到每台机器；单机的 `platform` 覆盖实验平台。MAC、TAP、启动方式、发布资源和 DHCP 分派规则保留在实验内。
 
 例如在 [LAB-04B](../../../labs/LAB-04B/lab.yaml) 的现有声明中，只需给 C2 添加以下两个字段，就能把内存改为 2 GiB 并移除继承的磁盘；C1 仍用 1 GiB 和 `recovery`：
 
@@ -27,7 +27,7 @@ machines:
     disk: null
 ```
 
-映射逐层合并，列表和标量整体替换。省略表示继承，`false` 和允许为空的字段中的 `null` 都是显式覆盖。改变 `firmware.type` 会替换整个固件对象，不能把 OVMF 的参数带给 SeaBIOS。未知字段、重复键、非法类型和不完整的最终声明会报错。资源路径相对实验目录；公共摘要只继承实际引用的项，实验显式提供的多余摘要会报错。
+映射逐层合并，列表和标量整体替换。省略表示继承，`false` 和允许为空的字段中的 `null` 都是显式覆盖。改变 `firmware.type` 会替换整个固件对象，不能把 OVMF 的参数带给 SeaBIOS。未知字段、重复键、非法类型和不完整的最终声明会报错。资源路径相对实验目录。
 
 `bash lab.sh plan --resolved` 单独输出可解析的完整 YAML，检查声明和资源引用，不读取二进制。普通 `plan`、`build` 和 `check` 还会核对文件。计划与客户端共用 `ResolvedLab.selection()` 选择有效平台、启动顺序、磁盘和 OVMF 模板。使用 `plan --no-dhcp` 可以预览 `server --no-dhcp` 的效果，dnsmasq 提供的 DHCP 和 TFTP 都会关闭。构建清单记录 `../defaults.yaml` 和 `lab.yaml` 的输入摘要以及 `build/resolved.yaml` 的输出摘要；会话保存两份输入和展开结果。改动公共配置后，重新构建要运行的实验。
 
@@ -40,7 +40,7 @@ machines:
 - `bash lab.sh plan --machine edge-node` 查看计划，`bash lab.sh run --machine edge-node` 启动。保留 `bash lab.sh C1` 这类简写。与内置命令或实验脚本命令同名时使用显式入口，例如 `bash lab.sh run --machine build`。修改机器名时同步修改 `bootFiles` 和显式 `macTags` 的键。
 - `machines.<名称>.firmware` 默认继承公共 OVMF 的 `code`、`template`、`setup`，按 `bootOrder` 生成变量。切换到 `type: seabios` 时使用 `image`，不生成 OVMF 变量。
 - SeaBIOS 的 `bootDevices` 是硬件尝试顺序，`network` 对应 `n`，`disk` 对应 `c`。当前支持网卡 ROM 启动，需包含 `network`。`bootOrder` 描述 ROM 的一个入口，`[ipxe]` 取脚本，`[pxe]` 取 BIOS 网络加载器，实际能力取决于 ROM。`menu: firmware-default` 不附加菜单参数，`enabled` 可配 `menuTimeoutMs`，`disabled` 关闭菜单。`serialPort: null` 不注入串口控制台；填写标准 COM1–COM4 端口时，为每台机器单独生成 `build/vars/<名称>-sercon.bin`，对应宿主串口后端由 `serial` 选择。
-- `nic.rom: null` 禁用网卡 ROM；指定文件时在 `sha256` 中登记。`nic.disableLegacy: null` 沿用设备默认值，布尔值仅适用于 virtio。LAB-05 的 C2 需要 `true`，因为随实验固定的 ROM 匹配现代 virtio PCI ID。`nic.ipv4` 默认为 `dhcp`；固定 URI 的 OVMF 客户机可以声明 `ipv4: static` 和 `staticIpv4: {address: 192.0.2.13/24, gateway: 192.0.2.1}`，参见 [LAB-01](../../../labs/LAB-01/lab.yaml)。静态地址必须位于实验子网、避开服务器和 DHCP 池，且不可重复；网关须为同网段其他主机地址。构建通过 `ip4config.py` 编码静态配置，由 `varstore.py` 按名称和 GUID 写入并读回 OVMF 变量，但不能保证 HTTP Boot 使用该地址，须结合[实验手册](../../lab-01/manual.html)检查实际流量及启动后变量。
+- `nic.rom: null` 禁用网卡 ROM。`nic.disableLegacy: null` 沿用设备默认值，布尔值仅适用于 virtio。LAB-05 的 C2 使用 `true`，因为测试所用的 ROM 匹配现代 virtio PCI ID。`nic.ipv4` 默认为 `dhcp`；固定 URI 的 OVMF 客户机可以声明 `ipv4: static` 和 `staticIpv4: {address: 192.0.2.13/24, gateway: 192.0.2.1}`，参见 [LAB-01](../../../labs/LAB-01/lab.yaml)。静态地址必须位于实验子网、避开服务器和 DHCP 池，且不可重复；网关须为同网段其他主机地址。构建通过 `ip4config.py` 编码静态配置，由 `varstore.py` 按名称和 GUID 写入并读回 OVMF 变量，但不能保证 HTTP Boot 使用该地址，须结合[实验手册](../../lab-01/manual.html)检查实际流量及启动后变量。
 - 不声明 `services` 时只提供静态下载。自定义服务在 `services.http.provider` 指定本实验 `services/` 下的单个 Python 文件，在 `services.http.config` 填写该服务的配置。提供者文件计入本实验构建清单。只运行可信实验：`plan --resolved` 也会以普通用户执行提供者校验。
 
 服务在隔离网络内等待 HTTP 扩展初始化、抓包文件头和启用的 DHCP/TFTP 端口就绪，然后才发布会话。子进程退出或 10 秒内未就绪时，检查对应会话目录的日志。
@@ -77,13 +77,13 @@ disks:
 | `grub` | `{grub: config/grub.cfg}` | 检查、渲染并打包为独立 EFI |
 | `grubConfig` | `{grubConfig: config/desired.cfg}` | 替换服务器地址，检查并发布 GRUB 文本 |
 | `ipxe` | `{ipxe: config/entry.ipxe}` | 校验脚本头，替换服务器地址，可选服务渲染 |
-| `prebuiltEfi` | `{prebuiltEfi: optional/snponly.efi}` | 按摘要校验，原样复制，允许作为 EFI 启动目标 |
-| `biosPxe` | `{biosPxe: optional/undionly.kpxe}` | 按摘要校验并复制 BIOS PXE 网络加载器 |
-| `file` | `{file: optional/data.bin}` | 按摘要校验并原样复制，不可作为启动目标 |
+| `prebuiltEfi` | `{prebuiltEfi: optional/snponly.efi}` | 原样复制，允许作为 EFI 启动目标 |
+| `biosPxe` | `{biosPxe: optional/undionly.kpxe}` | 原样复制 BIOS PXE 网络加载器 |
+| `file` | `{file: optional/data.bin}` | 原样复制，不可作为启动目标 |
 
 源文件目录分别为 `src/`、`config/` 和 `optional/`，由构建清单跟踪。处理方式由配方指定，源文件可无后缀。`grub` 可用 `modules: [normal, serial, echo]` 指定预加载模块，省略时沿用 grub-mkstandalone 的默认行为，模块名 `"true"` 要加引号。
 
-OVMF 固定 URI、HTTP 和 PXE 入口均接受 `efi`、`grub` 或 `prebuiltEfi`，SeaBIOS 的 PXE 入口要求 `biosPxe`，iPXE 规则要求 `ipxe`。`prebuiltEfi` 是对文件用途的声明，摘要校验不验证固件兼容性。旧的 `file: config/…` 需改用 `grubConfig` 或 `ipxe`。旧的 `file: optional/…` 若用于启动，改为 `prebuiltEfi`，保留原 `sha256`。
+OVMF 固定 URI、HTTP 和 PXE 入口均接受 `efi`、`grub` 或 `prebuiltEfi`，SeaBIOS 的 PXE 入口要求 `biosPxe`，iPXE 规则要求 `ipxe`。`prebuiltEfi` 只声明文件用途，不保证固件兼容性。旧的 `file: config/…` 需改用 `grubConfig` 或 `ipxe`。旧的 `file: optional/…` 若用于 EFI 启动，改为 `prebuiltEfi`。
 
 ### HTTP 扩展
 
@@ -109,7 +109,7 @@ OVMF 固定 URI、HTTP 和 PXE 入口均接受 `efi`、`grub` 或 `prebuiltEfi`�
 
 1. `declarations.py` 定义了 `Lab`、`Machine` 和两种 DHCP 策略。字段名保留 YAML 的拼写。`schema.py` 检查重复键，将展开后的声明绑定到 dataclass，检查字段集合、标量类型、范围和枚举。C3 从公共配置继承 `disk: null`，即无盘。
 2. `resolve.py` 的 `resolve()` 检查跨资源引用。C3 的机器入口是 PXE，目标为 `snponly.efi`。网络级 `bootRules` 在收到符合条件的 iPXE 请求时提供 `entry.ipxe`。是否出现第二次请求需核对抓包。这一步不访问磁盘或启动进程。
-3. [model.py](../../../labs/infra/src/config/model.py) 的 `declaration()` 读取、合并、绑定和解析声明，返回展开的字典和 `ResolvedLab`。`verify_sources()` 检查文件和摘要。
+3. [model.py](../../../labs/infra/src/config/model.py) 的 `declaration()` 读取、合并、绑定和解析声明，返回展开的字典和 `ResolvedLab`。`verify_sources()` 检查文件是否存在、路径和 iPXE 脚本头。
 4. `plan.py` 展示计划，`build.py` 编排构建。`publish.py` 复制加载器并渲染脚本，`firmware.py` 写入并读回 C3 的 OVMF 变量。C2 通过 SeaBIOS 加载网卡 ROM，不生成 OVMF 变量。需要磁盘的实验由 `storage.py` 制作样本。
 5. `lab.py` 处理命令行、权限和锁。`runtime.py` 管理会话与进程，`network.py` 配置网桥、TAP、dnsmasq 和 HTTP 服务，`qemu.py` 为计划与启动生成相同的虚拟机参数。LAB-05 的 HTTP 扩展在同一端口提供静态下载和内存注册，只接受来自服务自身地址的改派请求。
 
@@ -117,7 +117,7 @@ OVMF 固定 URI、HTTP 和 PXE 入口均接受 `efi`、`grub` 或 `prebuiltEfi`�
 
 - 增加已有类型的资源时，修改对应实验的声明和输入即可。
 - 增加一种结构时，先在 `declarations.py` 声明字段，再加入对应联合类型。各分支通过必填和可选字段区分，只有一个分支匹配时才会接受输入。
-- 把资源间的约束与派生值放在 `resolve.py`。例如 `asset()` 根据显式配方确定处理方式，`check_target()` 统一校验启动目标。具体命令放在对应的构建模块，并核对 `toolchain.lock`。
+- 把资源间的约束与派生值放在 `resolve.py`。例如 `asset()` 根据显式配方确定处理方式，`check_target()` 统一校验启动目标。具体命令放在对应的构建模块。
 - 给新行为增加正反两类测试。例如临时切换首选启动项可以改变顺序，但必须保留原有 Boot 编号。
 
 ## 验证
@@ -128,7 +128,7 @@ OVMF 固定 URI、HTTP 和 PXE 入口均接受 `efi`、`grub` 或 `prebuiltEfi`�
 PYTHONPATH=src python3 -B -m unittest discover -s test/unit -v
 ```
 
-按仓库说明准备好固定版本的固件和二进制后，可以查看完整计划。
+按仓库说明准备好固件和二进制后，可以查看完整计划。
 
 ```bash
 (cd ../LAB-05 && bash lab.sh plan --commands)
