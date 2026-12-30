@@ -70,12 +70,12 @@ figcaption{font-weight:bold;margin-bottom:8px}.diagram{overflow-x:auto}
 <p>C3 的 <code>three.efi</code> 显示启动标记，并用 <code>net_ls_addr</code> 列出 GRUB 可见的 MAC 和 IP。列表可能为空，脚本不主动申请租约。下载时使用的地址以抓包和 HTTP 日志为准。</p>
 
 <h2 id="start">02　构建与启动</h2>
-<p>先预览启动计划；此命令只读取声明和输入文件。<code>--commands</code> 还会显示 QEMU 参数与 dnsmasq 配置。</p>
-<pre>bash labs/LAB-01/lab.sh plan --commands</pre>
-<p>首次运行或修改声明后，停止本组客户端与服务，再构建并检查。构建目录可重建，手工修改会使检查失败。</p>
-<pre>bash labs/LAB-01/lab.sh build
+<h3>实验前准备</h3>
+<p>先停止仍在运行的客户端和服务，再依次执行：</p>
+<pre>bash labs/LAB-01/lab.sh plan --commands
+bash labs/LAB-01/lab.sh build
 bash labs/LAB-01/lab.sh check</pre>
-<p>构建还生成 <a href="../../labs/LAB-01/build/dhcp.conf">DHCP 配置</a> 和 <a href="../../labs/LAB-01/build/manifest.yaml">构建清单</a>。</p>
+<p><code>plan</code> 预览启动计划和配置；<code>build</code> 生成实验文件；<code>check</code> 验证产物与配置是否一致。</p>
 
 <h3>第一组：DHCP 开启</h3>
 <p>在终端 S 启动服务，看到 READY 后保留窗口，并记下打印的会话目录。</p>

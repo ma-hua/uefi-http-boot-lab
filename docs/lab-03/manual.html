@@ -3,9 +3,55 @@
 @media(max-width:720px){body{padding:0 10px}.map,footer{display:flex;flex-direction:column}.core{order:5}.arrow strong{display:inline-block;transform:rotate(90deg)}.arrow{margin:5px}.gap{display:none}table{font-size:12px}td,th{padding:4px}header{padding:16px}}
 @media print{body{font-size:10pt;padding:0}header{padding:9px}main,.node{padding:8px}*{print-color-adjust:exact}h2{margin-top:10px}main,tr{break-inside:avoid}}
 </style><style>body{padding-top:12px}pre{font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}details{padding:12px 15px;background:white;border:1px solid #ceddd8;margin:12px 0;border-radius:8px}summary{cursor:pointer;color:#006d61;font-weight:bold}aside{background:#fff0dc;padding:12px 16px;border-left:4px solid #c5802c;margin:14px 0}.iac{background:#e3f3ef;padding:14px 17px;border-radius:8px;margin:12px 0}.iac a{font-weight:bold}.copylab{cursor:pointer;border:1px solid #b6cec7;padding:6px 12px;background:white;color:#006d61;border-radius:4px;float:right;margin:6px}td{overflow-wrap:anywhere}nav a{margin-right:14px}h2{scroll-margin-top:10px}@media print{.copylab{display:none}}</style><body><p>在 Ubuntu 的仓库根目录运行命令。先按<a href="../quickstart/QuickStart.md">快速开始</a>准备固件并设置 hostUser。构建后才能打开生成文件。</p><header><small>LAB-03　 /　 声明式环境</small><h1>EFI 检查设备身份</h1>当服务器给 Delta 下发 Gamma 的 EFI 程序，程序能否识别错配并停止？</header><section><h2>虚拟机声明 · <a href="../../labs/LAB-03/lab.yaml">lab.yaml</a></h2><p>编辑 labs/LAB-03/lab.yaml。下表为默认的配置，修改后以文件为准。</p><table><tr><th>客户机 / MAC</th><th>bootOrder / 启动入口</th><th>disk</th></tr><tr><td>C1<br>52:54:00:42:00:01</td><td>http<br>DHCP → gamma.efi</td><td>无盘</td></tr></table></section><div class="iac"><b>审查 LAB-03</b>　<a href="../../labs/LAB-03/lab.yaml">资源声明</a>　<a href="../../labs/infra/src/config/model.py">校验与 DHCP</a>　<a href="../../labs/infra/src/providers/firmware.py">UEFI 编码</a>　<a href="../../labs/infra/src/orchestration/build.py">镜像构建</a>　<a href="../../labs/infra/src/lab.py">QEMU 启动</a>　<a href="../../labs/LAB-03/evidence/">证据目录</a></div>
-<p>先预览本次启动计划。此命令只读取声明和输入文件，不创建虚拟机，不修改磁盘。加 <code>--commands</code> 可核对 QEMU 参数与 dnsmasq 配置。</p><pre>bash labs/LAB-03/lab.sh plan</pre>
-<details><summary>如何从源码重建并核对固件</summary>
-<p>本组使用自己的 lab.yaml、lab.sh、固件和源码。迁移运行资源时保留本实验目录及同级的 <a href="../../labs/infra/">infra</a> 和 <a href="../../labs/defaults.yaml">defaults.yaml</a>；手册单独保存在 docs 中。首次从源码运行或修改声明后，先停止本组客户端与服务，再依次执行以下命令。</p>
-<pre>bash labs/LAB-03/lab.sh build</pre><pre>bash labs/LAB-03/lab.sh check</pre>
-<p>build 从 OVMF 变量模板生成启动项。check 读回 BootOrder 和每个 Boot 项，并比对输入、工具和产物。核对 <a href="../../labs/LAB-03/build/dhcp.conf">DHCP 配置</a> 与 <a href="../../labs/LAB-03/build/manifest.yaml">构建清单</a>。build 目录可以重建，手工修改会使检查失败。</p>
-<p>每次正常开机复制全新的固件变量，挂盘时使用独立快照。每个会话保存 lab.yaml、manifest.yaml、dhcp.conf，各客户端的 launch.yaml 记录本次实际参数。</p></details><h2>01　启动路径与程序位置</h2><main><b>C1 MAC → DHCP 分配 gamma.efi → EFI 读取 SMBIOS Type 1<br>允许 GAMMA-001，实际 DELTA-001 → DENY</b><p>OVMF → 按 lab.yaml 创建的启动项 → 网络下载 → 执行 EFI</p><a href="../../labs/LAB-03/src/gamma.c">src/gamma.c</a>　<a href="../../labs/LAB-03/src/uefi.h">src/uefi.h</a>　</main><h2>02　启动实验</h2><p>在 Ubuntu 终端 S启动本实验服务器。看到 READY 后保留窗口。</p><pre>sudo bash labs/LAB-03/lab.sh server</pre><p>在另一个 Ubuntu 终端启动客户机。检查程序输出的两个序列号。仅有 DENY 还不够，需要确认程序读到了 DELTA-001。 输出直接显示在当前终端。</p><pre>sudo bash labs/LAB-03/lab.sh C1</pre><p>在客户端终端按 Ctrl+A，松开后按 x 退出。最后在 S 按 Ctrl+C。</p><aside>如需正向对照，只改 lab.yaml 的 machines.C1.smbios.serial 为 GAMMA-001，重新构建后启动。此项未复测。模拟序列号可修改，不能单独用于身份认证。</aside><p>以本轮 evidence 目录中的记录为准。</p><script>document.querySelectorAll("pre").forEach(p=>{if(!p.textContent.startsWith('wsl '))return;const b=document.createElement('button');b.className="copylab";b.textContent="复制";b.onclick=async()=>{try{await navigator.clipboard.writeText(p.textContent);b.textContent="已复制"}catch{let r=document.createRange();r.selectNodeContents(p);getSelection().removeAllRanges();getSelection().addRange(r);b.textContent="按 Ctrl+C"}};p.before(b)})</script></body></html>
+<h2>实验前准备</h2>
+<p>先停止仍在运行的客户端和服务，再依次执行：</p>
+<pre>bash labs/LAB-03/lab.sh plan --commands
+bash labs/LAB-03/lab.sh build
+bash labs/LAB-03/lab.sh check</pre>
+<p><code>plan</code> 预览启动计划和配置；<code>build</code> 生成实验文件；<code>check</code> 验证产物与配置是否一致。</p>
+<details open><summary>为什么保留 C 实现？</summary>
+<p>LAB-03 有意保留 <a href="../../labs/LAB-03/src/gamma.c">原生 EFI 程序</a>，与 <a href="../lab-04/manual.html">LAB-04 的 GRUB 脚本</a>对照：两者都在操作系统启动前作判断，但本实验可以直接看到程序怎样定位 UEFI 的 <code>EFI_SMBIOS_PROTOCOL</code>、读取 SMBIOS Type 1，再按序列号判断是否继续；GRUB 则把读取细节封装在命令里。</p>
+<p>同样的序列号判断也可以用 GRUB 实现，例如用 <a href="https://www.gnu.org/software/grub/manual/grub/html_node/smbios.html"><code>smbios --type 1 --get-string 7 --set detected_serial</code></a> 读取序列号，再在脚本里区分读取失败、匹配和不匹配。这里的 <code>7</code> 是字段偏移。本实验未运行 GRUB 版，也未比较两种实现的真机兼容性。</p>
+<p>选择 C 是为了观察固件接口，不是因为 C 在真机上天然更兼容。当前 C 版不需要 GRUB 模块，但依赖固件提供 <code>EFI_SMBIOS_PROTOCOL</code>；GRUB 版需要 <code>smbios</code> 模块，并依赖固件发布可读取的 SMBIOS 表。两者都要符合目标机器的 EFI 架构和 Secure Boot 信任要求。</p>
+</details>
+
+<h2>01　启动路径与程序位置</h2>
+<main>
+<figure style="margin:0;break-inside:avoid">
+<figcaption><b>图 1　C1 网络启动与 SMBIOS 序列号判断</b></figcaption>
+<div style="overflow-x:auto">
+<svg viewBox="0 0 760 330" role="img" aria-labelledby="flow-title flow-desc" style="display:block;width:100%;min-width:600px">
+<title id="flow-title">LAB-03 序列号判断流程</title>
+<desc id="flow-desc">OVMF 根据 DHCP 提供的 URL 通过 HTTP 下载并执行 gamma.efi。程序读取 SMBIOS Type 1 系统序列号。读取失败则拒绝；读到默认的 DELTA-001 因不匹配 GAMMA-001 而拒绝；匹配则显示允许标记，不加载下一阶段。</desc>
+<defs><marker id="flow-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#315750"/></marker></defs>
+<g fill="#eaf5f1" stroke="#31796d">
+<rect x="220" y="12" width="320" height="52" rx="8"/>
+<rect x="250" y="96" width="260" height="48" rx="8"/>
+<rect x="250" y="190" width="260" height="48" rx="8" fill="#fff5da"/>
+<rect x="10" y="96" width="190" height="48" rx="8" fill="#fff0dc"/>
+<rect x="260" y="276" width="240" height="48" rx="8" fill="#fff0dc" stroke-width="2"/>
+<rect x="550" y="276" width="200" height="48" rx="8"/>
+</g>
+<g fill="none" stroke="#315750" stroke-width="2" marker-end="url(#flow-arrow)">
+<path d="M380 64V94"/><path d="M250 120H202"/><path d="M380 144V188"/>
+<path d="M380 238V274"/><path d="M510 214H650V274"/>
+</g>
+<g fill="#183936" text-anchor="middle" font-size="16">
+<text x="380" y="34">OVMF 从 DHCP 取得启动 URL</text>
+<text x="380" y="54">通过 HTTP 下载并执行 gamma.efi</text>
+<text x="380" y="126">读取 SMBIOS Type 1 序列号</text>
+<text x="105" y="115">读取失败或数据无效</text>
+<text x="105" y="135">DENY：序列号不可用</text>
+<text x="380" y="220">序列号等于 GAMMA-001？</text>
+<text x="380" y="295">DENY：序列号不匹配</text>
+<text x="380" y="315">默认路径：DELTA-001</text>
+<text x="650" y="295">ALLOW：序列号匹配</text>
+<text x="650" y="315">只显示标记</text>
+</g>
+<g fill="#183936" font-size="14"><text x="392" y="174">读取成功</text><text x="392" y="261">否</text><text x="660" y="248">是</text></g>
+</svg>
+</div>
+</figure>
+<p>源码：<a href="../../labs/LAB-03/src/gamma.c">src/gamma.c</a>　<a href="../../labs/LAB-03/src/uefi.h">src/uefi.h</a></p>
+</main>
+<h2>02　启动实验</h2><p>在 Ubuntu 终端 S启动本实验服务器。看到 READY 后保留窗口。</p><pre>sudo bash labs/LAB-03/lab.sh server</pre><p>在另一个 Ubuntu 终端启动客户机。检查程序输出的两个序列号。仅有 DENY 还不够，需要确认程序读到了 DELTA-001。 输出直接显示在当前终端。</p><pre>sudo bash labs/LAB-03/lab.sh C1</pre><p>在客户端终端按 Ctrl+A，松开后按 x 退出。最后在 S 按 Ctrl+C。</p><aside>如需正向对照，只改 lab.yaml 的 machines.C1.smbios.serial 为 GAMMA-001，重新构建后启动。此项未复测。模拟序列号可修改，不能单独用于身份认证。</aside><p>以本轮 evidence 目录中的记录为准。</p><script>document.querySelectorAll("pre").forEach(p=>{if(!p.textContent.startsWith('wsl '))return;const b=document.createElement('button');b.className="copylab";b.textContent="复制";b.onclick=async()=>{try{await navigator.clipboard.writeText(p.textContent);b.textContent="已复制"}catch{let r=document.createRange();r.selectNodeContents(p);getSelection().removeAllRanges();getSelection().addRange(r);b.textContent="按 Ctrl+C"}};p.before(b)})</script></body></html>

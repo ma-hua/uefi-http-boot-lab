@@ -191,13 +191,15 @@ POST /maintenance/MAC               仅本机改派已登记设备，成功返�
 <p>实验要验证的是：保持 DHCP 规则、启动入口和设备身份不变，只改表中一个脚本，C2 下次启动的结果就会变化，C3 不受影响。</p>
 <p>产品、角色和脚本路径由 <a href="../../labs/LAB-05/lab.yaml">lab.yaml</a> 的 <code>services.http.config</code> 声明。实验的 HTTP 扩展用同一份映射展开<a href="../../labs/LAB-05/config/default.ipxe">注册模板</a>并检查注册。可查看<a href="../../labs/LAB-05/build/www/default.ipxe">构建后的脚本</a>。</p>
 <h2>02　准备资源</h2>
-<p>从仓库根目录操作。按 <a href="../quickstart/QuickStart.md">Quick Start</a> 准备 Ubuntu 22.04 x86-64、KVM、TUN/TAP、kvm 组、WSLg 或图形桌面，导入指定版本 OVMF。在<a href="../../labs/defaults.yaml">公共配置</a>设置本机普通用户名，或在<a href="../../labs/LAB-05/lab.yaml">实验声明</a>中覆盖 <code>hostUser</code>。仅运行服务和客户机、切换配置时用 sudo。</p>
+<p>从仓库根目录操作。按 <a href="../quickstart/QuickStart.md">Quick Start</a> 准备 Ubuntu 22.04 x86-64、KVM、TUN/TAP、kvm 组、WSLg 或图形桌面，导入指定版本 OVMF。在<a href="../../labs/defaults.yaml">公共配置</a>设置本机普通用户名，或在<a href="../../labs/LAB-05/lab.yaml">实验声明</a>中覆盖 <code>hostUser</code>。</p>
+<p>先停止仍在运行的客户端和服务，再依次执行：</p>
 <pre>sudo apt install seabios ipxe-qemu ipxe qemu-system-gui
-bash labs/LAB-05/lab.sh plan --resolved
 bash labs/LAB-05/prepare.sh
 bash labs/LAB-05/lab.sh plan --commands
 bash labs/LAB-05/lab.sh build
 bash labs/LAB-05/lab.sh check</pre>
+<p><code>apt install</code> 安装额外组件；<code>prepare.sh</code> 导入 SeaBIOS 和 iPXE 启动文件。</p>
+<p><code>plan</code> 预览启动计划和配置；<code>build</code> 生成实验文件；<code>check</code> 验证产物与配置是否一致。</p>
 <p>实验验证时使用 SeaBIOS 1.15.0-1、Ubuntu iPXE / ipxe-qemu 1.21.1+git-20220113.fbbdc3926-0ubuntu1。<a href="../../labs/LAB-05/prepare.sh">导入脚本</a>不覆盖已有副本，也可传入从 ipxe 软件包解出的 snponly.efi 路径。检查 plan：只有 C1、C3 有 pflash；只有 C2 有网卡 ROM。</p>
 <p>C2 的 <code>firmware.bootDevices: [network]</code> 生成 <code>-boot order=n</code>。<code>menu: firmware-default</code> 不设置菜单开关或等待时间。<code>serialPort: 0x3F8</code> 选择 COM1。网卡 ROM 和 <code>disableLegacy</code> 单独在 <code>nic</code> 中声明。C1、C3 使用 OVMF 变量而非 SeaBIOS 设备顺序。</p>
 <h2 id="start">03　四个终端，首次启动</h2>

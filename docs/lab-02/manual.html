@@ -35,10 +35,12 @@ figcaption{font-weight:bold;margin-bottom:8px}.diagram{overflow-x:auto}
 <nav><a href="../index.html">实验首页</a>　<a href="#start">准备</a>　<a href="#results">C1：改变首选项</a>　<a href="#fallback">C2：验证回退</a>　<a href="#architecture">架构与文件映射</a></nav>
 
 <h2 id="start">01　准备实验</h2>
-<p>按<a href="../quickstart/QuickStart.md">快速开始</a>准备固件和 <code>hostUser</code>。在 Ubuntu 的仓库根目录运行命令；如果已有 LAB-02 客户端或服务在运行，先退出再构建。</p>
-<pre>bash labs/LAB-02/lab.sh build
-bash labs/LAB-02/lab.sh check
-sudo bash labs/LAB-02/lab.sh server</pre>
+<p>按<a href="../quickstart/QuickStart.md">快速开始</a>准备固件和 <code>hostUser</code>。先停止仍在运行的客户端和服务，再在 Ubuntu 的仓库根目录依次执行：</p>
+<pre>bash labs/LAB-02/lab.sh plan --commands
+bash labs/LAB-02/lab.sh build
+bash labs/LAB-02/lab.sh check</pre>
+<p><code>plan</code> 预览启动计划和配置；<code>build</code> 生成实验文件；<code>check</code> 验证产物与配置是否一致。</p>
+<pre>sudo bash labs/LAB-02/lab.sh server</pre>
 <p>看到 <code>READY</code> 后保留服务窗口，在另一个终端启动客户端。每次观察完，按 Ctrl+A，松开后按 x 退出该客户端，再进行下一次启动。</p>
 
 <h2 id="results">02　C1：改顺序，看固件先试哪一项</h2>
@@ -133,7 +135,6 @@ starting Boot0101 "LAB-02 HTTP"
 <p>本实验的启动文件是标记程序，不安装系统。源码：<a href="../../labs/LAB-02/src/one.c">one.c</a>、<a href="../../labs/LAB-02/src/two.c">two.c</a>、<a href="../../labs/LAB-02/src/fail.c">fail.c</a> 和 <a href="../../labs/LAB-02/src/uefi.h">uefi.h</a>。</p>
 
 <details><summary>复核本次证据与迁移资源</summary>
-<p><code>bash labs/LAB-02/lab.sh plan --commands</code> 可预览启动顺序、QEMU 参数和 dnsmasq 配置。<code>check</code> 会读回每个启动项和 <code>BootOrder</code>；构建后也可核对 <a href="../../labs/LAB-02/build/dhcp.conf">DHCP 配置</a>与<a href="../../labs/LAB-02/build/manifest.yaml">构建清单</a>。</p>
 <p>每个会话保留声明、构建清单、DHCP 配置、抓包及服务日志；各客户端记录目录保存 <code>launch.yaml</code> 和 <code>console.log</code>。查看启动命令打印的目录，确认首选顺序、实际启动项和文件；服务器的 <code>http.log</code> 只记录 HTTP 请求，不记录 TFTP 下载。以本轮证据为准。</p>
 <p>迁移运行资源时保留本实验目录及同级的 <a href="../../labs/infra/">infra</a> 和 <a href="../../labs/defaults.yaml">defaults.yaml</a>；手册单独保存在 docs 中。</p>
 </details>
