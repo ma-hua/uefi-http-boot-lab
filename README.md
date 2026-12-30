@@ -8,6 +8,8 @@
 - [项目与运行说明](docs/reference/overview.md)：环境要求、固件导入、构建、运行和源码入口。
 - [网页实验总览](docs/index.html)：克隆仓库后在浏览器中打开；GitHub 文件页面显示 HTML 源码。
 
+**结束实验**　先在各客户端终端按 `Ctrl+A`，松开后按 `x` 退出虚拟机，再在服务端终端按 `Ctrl+C` 停止服务。
+
 ## 实验手册
 
 | 实验 | 要验证的问题 |
@@ -20,8 +22,8 @@
 | [LAB-05](docs/lab-05/manual.html) | 固件 URL、BIOS iPXE 和 UEFI PXE 如何共存？ |
 | [LAB-06 · 声明式部署管理探索](docs/lab-06/manual.html) | 不同启动路径如何共用一个 EFI，由服务端按清单分配产品，并根据探测结果和目标版本做出启动时决策？ |
 
-实验代码、声明和运行资源仍在 [labs](labs/)；网页中指向构建产物和运行记录的链接需完成相应步骤后才能打开。
+[labs](labs/) 包含实验声明和源码。各手册列出预期行为，运行记录保存在本地。
 
 ## 参考资料
 
-[实验结果](docs/reference/RESULTS.md) · [基础设施说明](docs/reference/infra/README.md) · [技术债务清单](docs/reference/infra/AUDIT.md) · [MIT 许可](LICENSE)
+[基础设施说明](docs/reference/infra/README.md) · [技术债务清单](docs/reference/infra/AUDIT.md) · [MIT 许可](LICENSE)

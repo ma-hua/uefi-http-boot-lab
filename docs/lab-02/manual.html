@@ -15,26 +15,106 @@ td,th{border:1px solid #ceddd8;padding:10px;text-align:left;overflow-wrap:anywhe
 th{background:#dfede9}pre{white-space:pre-wrap;overflow-wrap:anywhere}
 code{color:#00665b;font-weight:bold}pre code{color:inherit}
 figure{margin:20px 0;padding:16px;background:white;border:1px solid #ceddd8;border-radius:10px}
-figcaption{font-weight:bold;margin-bottom:8px}.diagram{overflow-x:auto}
-.diagram svg{display:block;width:100%;min-width:820px;height:auto;font:15px system-ui,sans-serif}
-.diagram .boundary{fill:#f5faf8;stroke:#759c92;stroke-width:2;stroke-dasharray:7 5}
-.diagram .box{fill:#eaf5f1;stroke:#31796d;stroke-width:2}
-.diagram .service{fill:#e8f0fa;stroke:#5177a4;stroke-width:2}
-.diagram .decision{fill:#fff5da;stroke:#a67a24;stroke-width:2}
-.diagram .line{fill:none;stroke:#315750;stroke-width:2;marker-end:url(#arrow)}
-.diagram text{fill:#183936}.diagram .label{font-weight:bold;font-size:17px}
-.diagram .small{font-size:13px}.diagram .edge{font-size:13px;font-weight:bold}
+.diagram{overflow-x:auto}
+.diagram svg{display:block;width:100%;min-width:830px;font:16px "Microsoft YaHei",sans-serif;fill:#183441;text-anchor:middle}
+.diagram .client{fill:#11685e}
+.diagram .title{fill:white;font-weight:bold;font-size:18px}
+.diagram .source{fill:#fff5da;stroke:#bd9345}
+.diagram .service{fill:#e8f0fa;stroke:#5177a4}
+.diagram .ok{fill:#eaf5f1;stroke:#31796d}
+.diagram .error{fill:#fff0e8;stroke:#bb5020}
+.diagram .arrow{fill:none;stroke:#315750;stroke-width:2;marker-end:url(#arrow)}
+.diagram .retry{fill:none;stroke:#ac4618;stroke-width:2.5;marker-end:url(#retry)}
+.diagram .em{fill:#a73d11;font-weight:bold}
 @media(max-width:720px){body{padding:10px}td,th{padding:6px;font-size:14px}}
 @media print{body{padding:0}.diagram svg{min-width:0}figure,tr{break-inside:avoid}*{print-color-adjust:exact}}
 </style>
 <body>
 <header><small>LAB-02　 /　 双机对照</small>
 <h1>UEFI BootOrder：首选项与失败回退</h1>
-固件先试哪一项？第一项失败后会怎样？</header>
-<p><strong><code>BootOrder</code> 决定先试哪个入口；固件 URI 或 DHCP 决定该入口加载哪个文件。</strong></p>
-<nav><a href="../index.html">实验首页</a>　<a href="#start">准备</a>　<a href="#results">C1：改变首选项</a>　<a href="#fallback">C2：验证回退</a>　<a href="#architecture">架构与文件映射</a></nav>
+本实验在 lab.yaml 中为 C1、C2 配置相同的启动顺序。</header>
+<p><strong><code>BootOrder</code> 决定先试哪个入口，固件配置或 DHCP 决定加载哪个文件。</strong></p>
+<nav><a href="../index.html">实验首页</a>　<a href="#architecture">实验架构</a>　<a href="#start">准备</a>　<a href="#results">C1：改变首选项</a>　<a href="#fallback">C2：验证回退</a></nav>
 
-<h2 id="start">01　准备实验</h2>
+<h2 id="architecture">01　实验架构</h2>
+<figure>
+<div class="diagram"><svg viewBox="0 0 1000 620" role="img" aria-labelledby="arch-title arch-desc">
+<title id="arch-title">LAB-02 · 两台无盘 OVMF 虚拟机的启动路径</title>
+<desc id="arch-desc">C1 分三次启动，分别首选固件 URL、DHCP 提供的 URL 和 PXE。C2 一次启动中先下载并执行 fail.efi，程序返回错误，固件回退到 DHCP 指定的 HTTP 启动项，运行 two.efi。</desc>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#315750"/></marker>
+<marker id="retry" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#ac4618"/></marker>
+</defs>
+<rect class="service" x="6" y="4" width="988" height="48" rx="8"/>
+<text x="500" y="34">共享服务器 192.0.2.1　·　DHCP 分配地址　·　HTTP / TFTP 提供启动文件　·　隔离网桥 br0</text>
+<rect class="client" x="6" y="70" width="988" height="44" rx="8"/>
+<text class="title" x="26" y="99" text-anchor="start">C1 · 无盘虚拟机</text>
+<text x="974" y="98" text-anchor="end" fill="white">三次独立启动，每次指定一个首选项</text>
+<rect class="client" x="6" y="338" width="988" height="44" rx="8"/>
+<text class="title" x="26" y="367" text-anchor="start">C2 · 无盘虚拟机</text>
+<text x="974" y="366" text-anchor="end" fill="white">一次启动，沿用实验配置的顺序　uri → http → pxe</text>
+<g transform="translate(0 126)">
+<rect class="source" x="6" width="246" height="54" rx="8"/>
+<text x="129" y="33">uri · 固件指定 URL</text>
+<path class="arrow" d="M254 27 H305"/>
+<rect class="service" x="308" width="236" height="54" rx="8"/>
+<text x="426" y="33">HTTP GET /one.efi</text>
+<text x="607" y="21" font-size="15">200 OK</text>
+<path class="arrow" d="M547 32 H666"/>
+<rect class="ok" x="669" width="325" height="54" rx="8"/>
+<text x="831" y="33" class="">one.efi 持续运行</text>
+</g>
+<g transform="translate(0 194)">
+<rect class="source" x="6" width="246" height="54" rx="8"/>
+<text x="129" y="33">http · DHCP 指定 URL</text>
+<path class="arrow" d="M254 27 H305"/>
+<rect class="service" x="308" width="236" height="54" rx="8"/>
+<text x="426" y="33">HTTP GET /two.efi</text>
+<text x="607" y="21" font-size="15">200 OK</text>
+<path class="arrow" d="M547 32 H666"/>
+<rect class="ok" x="669" width="325" height="54" rx="8"/>
+<text x="831" y="33" class="">two.efi 持续运行</text>
+</g>
+<g transform="translate(0 262)">
+<rect class="source" x="6" width="246" height="54" rx="8"/>
+<text x="129" y="33">pxe · DHCP 指定文件名</text>
+<path class="arrow" d="M254 27 H305"/>
+<rect class="service" x="308" width="236" height="54" rx="8"/>
+<text x="426" y="33">TFTP 读取 two.efi</text>
+<text x="607" y="21" font-size="15">传输完成</text>
+<path class="arrow" d="M547 32 H666"/>
+<rect class="ok" x="669" width="325" height="54" rx="8"/>
+<text x="831" y="33" class="">two.efi 持续运行</text>
+</g>
+<g transform="translate(0 396)">
+<rect class="source" x="6" width="246" height="54" rx="8"/>
+<text x="129" y="33">① uri · 固件指定 URL</text>
+<path class="arrow" d="M254 27 H305"/>
+<rect class="service" x="308" width="236" height="54" rx="8"/>
+<text x="426" y="33">HTTP GET /fail.efi</text>
+<text x="607" y="21" font-size="15">200 OK</text>
+<path class="arrow" d="M547 32 H666"/>
+<rect class="error" x="669" width="325" height="54" rx="8"/>
+<text x="831" y="33" class="em">fail.efi 返回 EFI_UNSUPPORTED</text>
+</g>
+<g transform="translate(0 522)">
+<rect class="source" x="6" width="246" height="54" rx="8"/>
+<text x="129" y="33">② http · DHCP 指定 URL</text>
+<path class="arrow" d="M254 27 H305"/>
+<rect class="service" x="308" width="236" height="54" rx="8"/>
+<text x="426" y="33">HTTP GET /two.efi</text>
+<text x="607" y="21" font-size="15">200 OK</text>
+<path class="arrow" d="M547 32 H666"/>
+<rect class="ok" x="669" width="325" height="54" rx="8"/>
+<text x="831" y="33" class="">two.efi 持续运行</text>
+</g>
+<path class="retry" d="M831 451 V480 Q831 495 816 495 H144 Q129 495 129 510 V520"/>
+<text class="em" x="480" y="484">C2 固件收到执行错误，自动回退到下一启动项</text>
+<text x="831" y="606">启动成功，不再尝试 PXE</text>
+</svg></div>
+</figure>
+
+<h2 id="start">02　准备实验</h2>
 <p>按<a href="../quickstart/QuickStart.md">快速开始</a>准备固件和 <code>hostUser</code>。先停止仍在运行的客户端和服务，再在 Ubuntu 的仓库根目录依次执行：</p>
 <pre>bash labs/LAB-02/lab.sh plan --commands
 bash labs/LAB-02/lab.sh build
@@ -43,99 +123,28 @@ bash labs/LAB-02/lab.sh check</pre>
 <pre>sudo bash labs/LAB-02/lab.sh server</pre>
 <p>看到 <code>READY</code> 后保留服务窗口，在另一个终端启动客户端。每次观察完，按 Ctrl+A，松开后按 x 退出该客户端，再进行下一次启动。</p>
 
-<h2 id="results">02　C1：改顺序，看固件先试哪一项</h2>
-<p>分别运行下面三条命令。<code>--boot</code> 把指定项移到首位，其余项保持原来的相对顺序；DHCP 配置不变。</p>
+<h2 id="results">03　C1：改顺序，看固件先试哪一项</h2>
+<p><a href="../../labs/LAB-02/lab.yaml">lab.yaml</a> 中，<code>bootOrder</code> 设置 C1 的启动顺序，<code>httpBootUrl</code> 指定固件 URI，<code>bootFiles</code> 指定 DHCP 为 HTTP 和 PXE 返回的文件。</p>
+<pre><code>network:
+  dhcp:
+    bootFiles:
+      C1: {http: two.efi, pxe: two.efi}
+
+machines:
+  C1:
+    bootOrder: [uri, http, pxe]
+    httpBootUrl: http://192.0.2.1/one.efi</code></pre>
+<p>逐次启动 C1。<code>--boot</code> 仅将指定项移到本次启动的首位，其余项保持相对顺序，DHCP 配置不变。</p>
 <pre>sudo bash labs/LAB-02/lab.sh C1 --boot uri
 sudo bash labs/LAB-02/lab.sh C1 --boot http
 sudo bash labs/LAB-02/lab.sh C1 --boot pxe</pre>
-<p>通过条件：每次串口中第一个 <code>starting Boot…</code> 都与指定首选项一致，随后出现对应的 EFI 运行标记。下表为 2026-12-29 的实测结果。</p>
-<table><tr><th>指定首选项</th><th>第一个启动项</th><th>串口运行标记</th></tr>
-<tr><td><code>--boot uri</code></td><td><code>Boot0100</code> · 固件 URI</td><td>CLIENT ONE / EFI RUNNING</td></tr>
-<tr><td><code>--boot http</code></td><td><code>Boot0101</code> · DHCP HTTP</td><td>CLIENT TWO / EFI RUNNING</td></tr>
-<tr><td><code>--boot pxe</code></td><td><code>Boot0102</code> · PXE</td><td>CLIENT TWO / EFI RUNNING</td></tr></table>
-<p><code>CLIENT ONE</code>、<code>CLIENT TWO</code> 是 EFI 程序的固定标记，不是虚拟机编号。HTTP 和 PXE 可以运行同一个程序，所以要用 <code>Boot####</code> 区分入口。</p>
+<table><tr><th>指定首选项</th><th>第一个启动项</th><th>加载文件</th><th>预期串口标记</th></tr>
+<tr><td><code>--boot uri</code></td><td><code>Boot0100</code> · 固件 URI</td><td><a href="../../labs/LAB-02/src/one.c">one.efi</a></td><td>CLIENT ONE / EFI RUNNING</td></tr>
+<tr><td><code>--boot http</code></td><td><code>Boot0101</code> · DHCP HTTP</td><td><a href="../../labs/LAB-02/src/two.c">two.efi</a></td><td>CLIENT TWO / EFI RUNNING</td></tr>
+<tr><td><code>--boot pxe</code></td><td><code>Boot0102</code> · PXE</td><td><a href="../../labs/LAB-02/src/two.c">two.efi</a></td><td>CLIENT TWO / EFI RUNNING</td></tr></table>
 
-<h2 id="fallback">03　C2：不改顺序，让第一项失败</h2>
-<p>保留默认顺序 <code>uri → http → pxe</code>。不加 <code>--boot</code>，也不手动选择启动项：</p>
+<h2 id="fallback">04　C2：不改顺序，让第一项失败</h2>
 <pre>sudo bash labs/LAB-02/lab.sh C2</pre>
-<p>通过条件：同一次启动中，串口按以下顺序输出（2026-12-30 实测节选）：</p>
-<pre>starting Boot0100 "LAB-02 URI"
-*** HTTP LAB / INTENTIONAL BOOT FAILURE ***
-failed to start Boot0100 …: Unsupported
-starting Boot0101 "LAB-02 HTTP"
-*** HTTP LAB / CLIENT ONE / EFI RUNNING ***</pre>
-<p>第二项运行后不应出现 <code>starting Boot0102</code>。<code>fail.efi</code> 是下载并执行后才返回 <code>EFI_UNSUPPORTED</code>，不是下载失败：实测两次 HTTP GET 均返回 200。完成后退出 C2，再到服务窗口按 Ctrl+C。</p>
+<p><code>fail.efi</code> 返回 <code>EFI_UNSUPPORTED</code> 后，固件应自动回退到下一启动项，运行 <code>two.efi</code>。</p>
 
-<h2 id="architecture">04　参考：架构与文件映射</h2>
-<p>窄屏可左右滚动查看完整图示；默认配置以 <a href="../../labs/LAB-02/lab.yaml">lab.yaml</a> 为准。</p>
-<figure><figcaption>图 1　两台客户机与同一隔离网络中的启动服务</figcaption>
-<div class="diagram"><svg viewBox="0 0 1000 690" role="img" aria-labelledby="arch-title arch-desc">
-<title id="arch-title">LAB-02 启动入口对照与自动回退</title>
-<desc id="arch-desc">两台无盘 OVMF 客户机各自按 BootOrder 选择 URI、HTTP 或 PXE 入口。C1 的固件 URI 指向 one.efi，DHCP 的 HTTP 和 PXE 文件指向 two.efi；C2 的固件 URI 指向主动返回错误的 fail.efi，DHCP 的 HTTP 和 PXE 文件指向 one.efi。两台机器经 br0 连接同一组 DHCP、HTTP 和 TFTP 服务。URI 和 DHCP HTTP 使用 HTTP 下载，PXE 使用 TFTP 下载。</desc>
-<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#315750"/></marker></defs>
-<rect class="boundary" x="10" y="12" width="980" height="535" rx="14"/>
-<text x="28" y="39" class="label">隔离网络 · br0 / 192.0.2.1</text>
-<rect class="box" x="35" y="58" width="430" height="128" rx="8"/>
-<text x="52" y="85" class="label">C1 · OVMF · 无盘 · MAC 结尾 01</text>
-<text x="52" y="112">固件 URI → http://192.0.2.1/one.efi</text>
-<text x="52" y="139" class="small">自己的 Boot Manager：URI / HTTP / PXE</text>
-<text x="52" y="162" class="small">默认 BootOrder：uri → http → pxe</text>
-<rect class="box" x="535" y="58" width="430" height="128" rx="8"/>
-<text x="552" y="85" class="label">C2 · OVMF · 无盘 · MAC 结尾 02</text>
-<text x="552" y="112">固件 URI → http://192.0.2.1/fail.efi</text>
-<text x="552" y="139" class="small">自己的 Boot Manager：URI / HTTP / PXE</text>
-<text x="552" y="162" class="small">默认 BootOrder：uri → http → pxe</text>
-<path class="line" d="M250 186 V225"/><path class="line" d="M750 186 V225"/>
-<rect class="box" x="105" y="227" width="790" height="58" rx="8"/>
-<text x="500" y="253" text-anchor="middle" class="label">br0 · 192.0.2.1/24</text>
-<text x="500" y="275" text-anchor="middle" class="small">两台客户机共享 DHCP、HTTP 和 TFTP 服务</text>
-<path class="line" d="M165 285 V322"/><path class="line" d="M500 285 V322"/><path class="line" d="M835 285 V322"/>
-<rect class="service" x="25" y="324" width="305" height="194" rx="8"/>
-<text x="42" y="351" class="label">DHCP · 根据 MAC 与入口分派</text>
-<text x="42" y="379" class="small">C1 HTTP → /two.efi</text>
-<text x="42" y="402" class="small">C1 PXE → two.efi</text>
-<text x="42" y="431" class="small">C2 HTTP → /one.efi</text>
-<text x="42" y="454" class="small">C2 PXE → one.efi</text>
-<text x="42" y="493" class="small">分配地址，不决定固件启动顺序</text>
-<rect class="service" x="347" y="324" width="306" height="194" rx="8"/>
-<text x="364" y="351" class="label">HTTP · 192.0.2.1:80</text>
-<text x="364" y="382">/one.efi</text>
-<text x="364" y="409">/two.efi</text>
-<text x="364" y="436">/fail.efi</text>
-<text x="364" y="452" class="small">固定 URI 与 DHCP HTTP 入口</text>
-<text x="364" y="475" class="small">都从这里下载 EFI</text>
-<rect class="service" x="670" y="324" width="305" height="194" rx="8"/>
-<text x="687" y="351" class="label">TFTP · 192.0.2.1</text>
-<text x="687" y="382">one.efi</text>
-<text x="687" y="409">two.efi</text>
-<text x="687" y="452" class="small">PXE 入口按 DHCP 给出的</text>
-<text x="687" y="475" class="small">文件名从这里下载 EFI</text>
-<rect class="decision" x="25" y="570" width="305" height="92" rx="8"/>
-<text x="177" y="599" text-anchor="middle" class="label">URI 入口</text>
-<text x="177" y="625" text-anchor="middle" class="small">文件 URL 来自固件 → HTTP</text>
-<text x="177" y="648" text-anchor="middle" class="small">当前固件仍通过 DHCP 获取 IP</text>
-<rect class="decision" x="347" y="570" width="306" height="92" rx="8"/>
-<text x="500" y="599" text-anchor="middle" class="label">HTTP 入口</text>
-<text x="500" y="625" text-anchor="middle" class="small">文件 URL 来自 DHCP → HTTP</text>
-<text x="500" y="648" text-anchor="middle" class="small">DHCP 也提供网络地址</text>
-<rect class="decision" x="670" y="570" width="305" height="92" rx="8"/>
-<text x="822" y="599" text-anchor="middle" class="label">PXE 入口</text>
-<text x="822" y="625" text-anchor="middle" class="small">文件名来自 DHCP → TFTP</text>
-<text x="822" y="648" text-anchor="middle" class="small">DHCP 也提供网络地址</text>
-</svg></div>
-<p>图中连线表示网络连接，并非时序；下方三框说明入口与文件来源的区别。固定 URI 不代表跳过 DHCP：本实验固件仍通过 DHCP 获取客户端地址。</p>
-</figure>
-
-<h3>默认配置</h3>
-<table><tr><th>客户机 / MAC</th><th>固件 URI 入口</th><th>DHCP HTTP / PXE 启动文件</th><th>默认顺序</th></tr>
-<tr><td>C1<br>52:54:00:42:00:01</td><td>http://192.0.2.1/one.efi</td><td>two.efi</td><td>uri → http → pxe</td></tr>
-<tr><td>C2<br>52:54:00:42:00:02</td><td>http://192.0.2.1/fail.efi</td><td>one.efi</td><td>uri → http → pxe</td></tr></table>
-<p><a href="../../labs/infra/src/config/model.py">校验与 DHCP</a>　<a href="../../labs/infra/src/providers/firmware.py">UEFI 编码</a>　<a href="../../labs/infra/src/orchestration/build.py">镜像构建</a>　<a href="../../labs/infra/src/lab.py">QEMU 启动</a>　<a href="../../labs/LAB-02/evidence/">证据目录</a></p>
-
-<p>本实验的启动文件是标记程序，不安装系统。源码：<a href="../../labs/LAB-02/src/one.c">one.c</a>、<a href="../../labs/LAB-02/src/two.c">two.c</a>、<a href="../../labs/LAB-02/src/fail.c">fail.c</a> 和 <a href="../../labs/LAB-02/src/uefi.h">uefi.h</a>。</p>
-
-<details><summary>复核本次证据与迁移资源</summary>
-<p>每个会话保留声明、构建清单、DHCP 配置、抓包及服务日志；各客户端记录目录保存 <code>launch.yaml</code> 和 <code>console.log</code>。查看启动命令打印的目录，确认首选顺序、实际启动项和文件；服务器的 <code>http.log</code> 只记录 HTTP 请求，不记录 TFTP 下载。以本轮证据为准。</p>
-<p>迁移运行资源时保留本实验目录及同级的 <a href="../../labs/infra/">infra</a> 和 <a href="../../labs/defaults.yaml">defaults.yaml</a>；手册单独保存在 docs 中。</p>
-</details>
 </body></html>

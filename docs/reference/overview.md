@@ -4,7 +4,7 @@
 
 [公共默认配置](../../labs/defaults.yaml) 定义平台、网络和机器的基础参数，各实验的 `lab.yaml` 只写差异、机器身份和实验资源。用同一套工具预览、构建和检查环境，再从串口和网络请求验证自己的猜想。比如在 LAB 04B 中，两台机器看到相同的磁盘内容，却给出不同的判断。
 
-[快速开始](../quickstart/QuickStart.md) · [实验结果](RESULTS.md) · [MIT](../../LICENSE)
+[快速开始](../quickstart/QuickStart.md) · [MIT](../../LICENSE)
 
 克隆后用浏览器打开 [实验总览](../index.html)，可以浏览图解、操作手册和源码。GitHub 文件页显示 HTML 源码。生成文件和运行记录的链接在本地完成对应步骤后才可用。
 
@@ -16,6 +16,7 @@
 | [04](../../labs/LAB-04/lab.yaml) | GRUB 能在启动内核前检查磁盘状态吗？ | [网络时序与磁盘判断](../lab-04/manual.html) |
 | [04B](../../labs/LAB-04B/lab.yaml) | 两个固定 URI 能否在同一网络独立启动？ | [双机对照](../lab-04b/manual.html) |
 | [05](../../labs/LAB-05/lab.yaml) | 固件 URL、BIOS iPXE 和 UEFI PXE 如何共存？ | [按 SMBIOS 注册与在线切换脚本](../lab-05/manual.html) |
+| [06](../../labs/LAB-06/lab.yaml) | 如何按产品归属和目标版本生成部署决策？ | [声明式部署管理](../lab-06/manual.html) |
 
 ## 1. 准备环境
 
@@ -58,7 +59,7 @@ sudo apt install seabios ipxe-qemu ipxe qemu-system-gui
 bash labs/LAB-05/prepare.sh
 ```
 
-按[三机实验手册](../lab-05/manual.html)验证。DHCP 只根据请求中的 iPXE、PXEClient 和架构信息分派，无设备映射。C1 使用固定 URL，C2 直接获得脚本，C3 先加载 snponly.efi，再以同一 MAC 获取脚本。注册与维护状态只在服务内存中保存，重启即清空。
+[LAB-05](../lab-05/manual.html) 和 [LAB-06](../lab-06/manual.html#prepare) 各自导入启动资源。全量构建前，按 LAB-06 手册另行复制 `snponly.efi`。
 
 在仓库根目录运行。以 LAB 04B 为例，`machineDefaults` 指定两台机器共用的内存、固件交互方式和磁盘；每台机器单独指定启动 URL。可在 `machines.C2` 下添加 `memoryMiB: 2048` 只改变 C2。
 
@@ -96,12 +97,14 @@ for lab in labs/LAB-*/lab.sh; do
   bash "$lab" build
   bash "$lab" check
 done
-python3 -B labs/infra/test/integration/test_infra.py
+python3 -B labs/infra/tests/integration/test_infra.py
 ```
 
 测试会读取构建产物，不启动客户机。运行记录、抓包、固件、可选安装介质和磁盘均留在本地。LAB 04 只保留 GRUB 判断实验，未打包安装器。
 
 ## 5. 读源码
+
+对照 [LAB-05](../lab-05/manual.html) 与 [LAB-06](../lab-06/manual.html)。前者用 iPXE 脚本查询和注册设备，后者由 DHCP 直接下发通用 EFI 的 URL。分派条件写在各实验的 `lab.yaml` 中。[声明解析](../../labs/infra/src/config/resolve.py) 检查资源类型和已知的固件冲突，例如 SeaBIOS 的 iPXE 入口直接指向 EFI。实际镜像能否执行由客户端启动验证。
 
 先看[机器声明与注册策略](infra/README.md)和[技术债务清单](infra/AUDIT.md)。每台机器声明固件、网卡 ROM 和启动顺序，可覆盖共享平台参数。LAB-05 的产品、角色和脚本映射来自实验声明。
 

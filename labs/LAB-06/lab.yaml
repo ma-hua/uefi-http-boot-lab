@@ -11,15 +11,14 @@ network:
       ipxe: {userClass: iPXE}
       x64: {clientArch: 7}
     bootTags:
-      ipxe: [ipxe]
+      ipxe: [ipxe, x64]
       pxe: [pxe, x64, "!ipxe"]
     bootRules:
-      ipxe: bootstrap.ipxe
+      ipxe: preboot.efi
       pxe: snponly.efi
 
 publish:
   snponly.efi: {prebuiltEfi: optional/snponly.efi}
-  bootstrap.ipxe: {ipxe: config/bootstrap.ipxe}
   report-state.cfg: {grubConfig: config/report-state.cfg}
   gamma/inspect-state.cfg: {grubConfig: config/gamma/inspect-state.cfg}
   delta/inspect-state.cfg: {grubConfig: config/delta/inspect-state.cfg}

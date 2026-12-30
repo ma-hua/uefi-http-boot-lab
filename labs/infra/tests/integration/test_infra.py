@@ -103,7 +103,10 @@ class LabTests(unittest.TestCase):
                          {"C1-uri.fd", "C3-pxe.fd"})
 
     def test_lab_06_deployment_decision(self):
-        cfg, _ = self.open_lab("LAB-06")
+        cfg, lab = self.open_lab("LAB-06")
+        self.assertEqual([line for line in dhcp_config(lab).splitlines() if line.startswith("dhcp-boot=")], [
+            "dhcp-boot=tag:ipxe,tag:x64,http://192.0.2.1/preboot.efi",
+            "dhcp-boot=tag:pxe,tag:x64,tag:!ipxe,snponly.efi,,192.0.2.1"])
         state = yaml.safe_load(Path("deployment-manifest.yaml").read_text())
         http = cfg["services"]["http"]
         module = service.provider(http["provider"])

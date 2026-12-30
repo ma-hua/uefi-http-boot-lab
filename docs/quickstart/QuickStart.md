@@ -156,7 +156,7 @@ for lab in labs/LAB-*/lab.sh; do
   bash "$lab" build
   bash "$lab" check
 done
-python3 -B labs/infra/test/integration/test_infra.py
+python3 -B labs/infra/tests/integration/test_infra.py
 ```
 
 The tests inspect build outputs and do not boot virtual machines. Generated files, firmware, disk images, logs, and packet captures are local and excluded from Git.

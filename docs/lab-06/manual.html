@@ -8,18 +8,17 @@
 body{max-width:960px;margin:auto;padding:20px;background:#f5f8f7;color:#183936;font:16px/1.65 system-ui,sans-serif}
 header,pre{background:#103e3b;color:white;padding:18px;border-radius:10px}
 header small{color:#a2e9d8;letter-spacing:2px}h1{font-size:clamp(22px,4vw,32px);margin:4px 0}
-h2{font-size:22px;margin:32px 0 10px}a,summary{color:#006d61;font-weight:bold}
-nav,aside{padding:12px;background:#e3f3ef;border-radius:8px;margin:12px 0}nav a{display:inline-block;margin-right:14px}
+h2{font-size:22px;margin:32px 0 10px}a{color:#006d61;font-weight:bold}
+nav{padding:12px;background:#e3f3ef;border-radius:8px;margin:12px 0}nav a{display:inline-block;margin-right:14px}
 table{width:100%;border-collapse:collapse;background:white}th,td{border:1px solid #ceddd8;padding:9px;text-align:left}
 th{background:#dfede9}pre,code{font:15px/1.6 Consolas,monospace}pre{white-space:pre-wrap}
 td,th,pre,code{overflow-wrap:anywhere}figure{margin:0;background:#fff;padding:16px;border:1px solid #cbdad5;border-radius:14px}
-figcaption{font-size:14px;color:#43635e;margin-top:12px}
-.pair,.branches{display:grid;grid-template-columns:1fr 1fr;gap:5%;text-align:center}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:5%;text-align:center}
 .client,.server{border-radius:10px;padding:10px;min-width:0}
 .client{border:1px solid #6aafa0;background:#f2faf7;display:flex;flex-direction:column}
 .server{border:2px dashed #477899;background:#eff6fc;color:#174b6c;text-align:center}
 .label{font:bold 12px/1.6 system-ui;letter-spacing:1.5px;color:#00665b}
-.server .label{color:#245f85}.client h3{margin:0 0 8px;font-size:18px}
+.server .label{color:#245f85}.client h3{margin:0;font-size:18px}
 .agent,.server,.label{overflow-wrap:anywhere}
 .inputs{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;margin:8px 0}
 .inputs .node{min-width:0;border-color:#bed3e1;font-size:14px}
@@ -27,159 +26,156 @@ figcaption{font-size:14px;color:#43635e;margin-top:12px}
 .node{padding:6px;background:white;border-radius:6px;border:1px solid #c2dbd4}
 .agent{background:#12695d;color:white;padding:7px;border-radius:6px;text-align:center}
 .link{position:relative;flex:1;min-height:24px;align-self:center;border-left:2px solid #408679}
-.agent+.link{width:0;margin:auto}
-.link:after,.join:after,.branches>div:before{content:"";position:absolute;bottom:0;left:-6px;border:5px solid transparent;border-top:7px solid #408679;border-bottom:none}
+.link{width:0;margin:auto}
+.link:after,.join:after{content:"";position:absolute;bottom:0;left:-6px;border:5px solid transparent;border-top:7px solid #408679;border-bottom:none}
 .join,.fork{width:52.5%;height:18px;margin:auto;border:2px solid #408679;position:relative}
 .join{border-top:none;margin-bottom:24px}.join:before,.fork:before{content:"";position:absolute;left:calc(50% - 1px);width:2px;background:#408679;height:24px}
 .join:before{top:100%}.join:after{left:calc(50% - 5px);bottom:-26px}
 .fork{border-bottom:none;margin-top:24px}.fork:before{bottom:100%}
-.branches>div{position:relative;background:#103e3b;color:white;padding:9px;border-radius:8px}
-.branches>div:before{left:calc(50% - 5px);top:-7px;bottom:auto}
-.branches b{color:#a2e9d8}.branches .install{color:#ffce82}
-.flow{text-align:center;font-size:15px}.flow b{display:inline-block;padding:4px 10px;background:#e3f3ef;border-radius:6px}
 @media(max-width:600px){body{padding:10px;font-size:14px}figure,.client,.server,th,td{padding:5px}
-.client h3,code,.flow,.agent{font-size:12px}.label{font-size:10px;letter-spacing:0}.node,.agent{padding:5px 2px}
-table{font-size:12px}.client .server{font-size:12px}pre{font-size:13px}}
+.client h3,code,.agent{font-size:12px}.label{font-size:10px;letter-spacing:0}.node,.agent{padding:5px 2px}
+table{font-size:12px}pre{font-size:13px}}
 @media print{figure,tr,pre{break-inside:avoid}nav{display:none}*{print-color-adjust:exact}}
+.decisions{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+.decisions b{background:#103e3b;color:#a2e9d8;text-align:center;padding:7px;border-radius:6px}
+.decisions b:first-child,.decisions b:nth-child(3){color:#ffce82}
+.decisions b:last-child{color:#ffd3ce}
+.server .label{font-size:14px;letter-spacing:.4px}
+h3{margin:22px 0 8px}p{margin:10px 0}pre{margin:10px 0}
+tbody tr:nth-child(even){background:#f5faf9}
+.rounds td:last-child{font-weight:bold;color:#00665b}
+@media(max-width:600px){
+ .decisions{gap:3px;font-size:12px}.decisions b{padding:6px 0}
+ .rounds th,.rounds td{padding:6px 3px}
+ .inputs{grid-template-columns:1fr auto 1fr;gap:4px}
+ .inputs .node{padding:5px 1px}
+ .pair{gap:3%}.client h3{font-size:14px}.client{font-size:12px;text-wrap:balance}
+}
+.routes{position:relative;margin-left:44px}
+.routes .client{overflow-wrap:anywhere}
+.routes .node{padding:3px}
+.routes .link{min-height:20px}
+.agent a{color:white}
+figure a{text-underline-offset:3px}
+.bypass{position:absolute;left:-31px;top:26px;bottom:36px;width:31px;border:2px dashed #995316;border-right:0;color:#86460e}
+.bypass:after{content:"";position:absolute;right:0;bottom:-6px;border:5px solid transparent;border-right:0;border-left:8px solid #995316}
+.bypass b{position:absolute;top:50%;transform:translate(-50%,-50%);writing-mode:vertical-rl;white-space:nowrap;background:white;padding:10px 0}
+@media(max-width:600px){
+ .routes{margin-left:28px}.bypass{left:-19px;width:19px;top:18px;bottom:27px}
+ .routes .client{padding:5px 2px}.routes h3{font-size:13px}.agent a{display:block}
+}
 </style>
 <body>
-<nav><a href="../index.html">← 实验室</a><a href="#demo">双机架构</a><a href="#prepare">准备</a><a href="#gamma">Gamma 三次启动</a><a href="#rounds">双机对照</a><a href="#limits">边界</a></nav>
+<nav><a href="../index.html">← 实验室</a><a href="#demo">实验架构</a><a href="#resources">清单与磁盘</a><a href="#prepare">准备</a><a href="#gamma">启动对照</a><a href="#extra">扩展实验</a></nav>
 <header><small>LAB-06　 /　 Declarative Deployment Management</small>
 <h1>声明式部署管理探索</h1>
-当设备的启动能力和产品不同，能否只改一份部署清单，就让同一台设备在下次启动时获得不同的部署建议？</header>
-<h2>01　实验背景 · 不同硬件如何接入同一服务？</h2>
-<p>固件只需知道如何启动，不必知道要安装哪个产品。C1、C2 的启动路径不同，但都加载同一份 GRUB EFI。服务端根据设备序列号返回产品角色。客户端再运行对应的探测脚本，向服务端请求部署建议。</p>
-<h2 id="demo">02　架构选项 · Manifest-driven、Boot-time Deployment Decision</h2>
-<p>部署控制器在两个阶段使用同一份<a href="../../labs/LAB-06/deployment-manifest.yaml">部署清单</a>：先回答「这台设备属于哪个产品」，再回答「根据磁盘现状和目标版本，下一步做什么」。新增发布记录不会自动改变目标版本。</p>
-<figure>
-<div class="pair">
- <div class="client">
-  <span class="label">CLIENT　/　C1</span><h3>UEFI HTTP Boot</h3>
-  <div class="node">固定 URI<br>直接下载 EFI</div>
+探索如何通过 Deployment Manifest 集中管理产品归属和目标版本，并在设备启动时生成部署决策。</header>
+
+<h2 id="demo">01　实验架构</h2>
+<figure aria-label="两种启动路径共用通用代理，按产品探测磁盘状态，由部署控制器生成决策">
+ <div class="routes">
+  <div class="pair">
+   <div class="client"><h3>C1 · UEFI HTTP Boot</h3>
+    <div class="link"></div><div class="node">固定 URL → preboot.efi</div>
+   </div>
+   <div class="client"><h3>C2 · UEFI PXE Boot</h3>
+    <div>↓ DHCP / TFTP</div><div class="node">snponly.efi · iPXE</div>
+    <div>↓ DHCP 分配 URL</div>
+    <div>↓ HTTP</div><div class="node">preboot.efi</div>
+   </div>
+  </div>
+  <div class="join"></div>
+  <div class="agent"><a href="../../labs/LAB-06/config/preboot.cfg">Pre-boot Agent</a>　读取序列号，按产品加载脚本</div>
+  <div class="link"></div>
+  <div class="server">
+   <b>Deployment Controller · 产品发现</b>
+   <div class="inputs"><div class="node">SMBIOS 序列号</div><b>→</b><div class="node">Deployment Manifest<br>产品归属</div></div>
+  </div>
+  <div class="fork"></div>
+  <div class="pair">
+   <div class="client"><a href="../../labs/LAB-06/config/gamma/inspect-state.cfg">Gamma 探测脚本</a>installed_version</div>
+   <div class="client"><a href="../../labs/LAB-06/config/delta/inspect-state.cfg">Delta 探测脚本</a>release · recovery.flag</div>
+  </div>
+  <div class="bypass"><b>可选 · Gamma 专属 EFI</b></div>
  </div>
- <div class="client">
-  <span class="label">CLIENT　/　C2</span><h3>UEFI PXE</h3>
-  <div class="node">TFTP → <code>snponly.efi</code><br>HTTP → <code>bootstrap.ipxe</code></div>
+ <div class="join"></div>
+ <div class="agent"><a href="../../labs/LAB-06/config/report-state.cfg">Observed State</a>　上报产品、安装状态、版本及 EFI 状态</div>
+ <div class="link"></div>
+ <div class="server">
+  <a href="../../labs/LAB-06/services/deployment_controller.py">Deployment Controller · 部署决策</a>
+  <div class="inputs"><div class="node"><b>Observed State</b><br>客户端探测结果</div><b>对比</b><div class="node"><b>Desired State</b><br>清单目标版本</div></div>
  </div>
-</div>
-<div class="join"></div>
-<div class="agent"><b>CLIENT · 通用引导脚本</b>　<code>preboot.efi → preboot.cfg</code><br>只上报 SMBIOS 序列号，按返回的角色加载产品脚本</div>
-<div class="link"></div>
-<div class="server"><span class="label">SERVER　/　部署控制器 · 产品归属</span><br>
-<div class="inputs">
- <div class="node"><b>Product Discovery API</b><br>接收设备序列号</div>
- <b>＋</b>
- <div class="node"><b>Deployment Manifest</b><br><code>productAssignments</code></div>
-</div>
-↓ 返回产品角色<br>
-<code>GAMMA-001 → gamma</code>　<code>DELTA-002 → delta</code></div>
-<div class="fork"></div>
-<div class="pair">
- <div class="client"><span class="label">CLIENT　/　C1</span><h3>Gamma 探测脚本</h3>
-  <div class="node"><code>/gamma/inspect-state.cfg</code><br>读取安装记录<br><strong>未安装 · none</strong></div></div>
- <div class="client"><span class="label">CLIENT　/　C2</span><h3>Delta 探测脚本</h3>
-  <div class="node"><code>/delta/inspect-state.cfg</code><br>检查恢复标记，读取 <code>release</code><br><strong>3.0.0</strong></div></div>
-</div>
-<div class="join"></div>
-<div class="agent">CLIENT · 产品脚本调用 <code>report-state.cfg</code> 上报观测状态（Observed State）</div>
-<div class="link"></div>
-<div class="server"><span class="label">SERVER　/　部署控制器 · 部署决策</span><br>
-<div class="inputs">
- <div class="node"><b>Deployment Decision API</b><br>复核归属，比较观测版本与目标版本</div>
- <b>＋</b>
- <div class="node"><b>同一份 Deployment Manifest</b><br><code>desiredVersions → releases</code><br>按产品和目标版本查镜像</div>
-</div>
-↓ 返回动作与原因，仅 INSTALL / UPDATE 附镜像路径</div>
-<div class="fork"></div>
-<div class="branches">
- <div>C1 · <b class="install">INSTALL</b><br>目标 1.0.0</div>
- <div>C2 · <b>LOCAL</b><br>目标 3.0.0</div>
-</div>
-<figcaption>第一轮 · 蓝色虚线框内由服务器处理。两台设备各自运行同一份 EFI，独立下载并执行分配给自己的脚本，不必等另一台上线。底部是串口显示的建议。</figcaption>
+ <div class="link"></div>
+ <div class="agent"><b>Deployment Decision</b></div>
+ <div class="decisions"><b>INSTALL</b><b>LOCAL</b><b>UPDATE</b><b>STOP</b></div>
 </figure>
-<h2>03　异构启动路径 · Heterogeneous Boot Paths</h2>
-<p>C1 通过固定 URI 获取通用 EFI。C2 的固件只选 PXE，再由 iPXE 执行<a href="../../labs/LAB-06/config/bootstrap.ipxe">引导脚本</a>加载同一 EFI，不在 iPXE 中选择产品。这模拟不依赖固件 HTTP Boot 的场景，并未删除 OVMF 的 HTTP 模块。</p>
-<aside><b>架构取舍（本次未实现）：</b>若设备支持固定 URI Boot 且产品已知，可让固件直接加载产品专用的探测 EFI，跳过通用代理和产品发现请求。这样少一次服务依赖，但切换产品需要调整入口；固件不能直接执行 GRUB 的 .cfg 脚本。</aside>
-<figure class="flow">
-<b>① 取得入口</b> → <b>② 查询产品归属</b> → <b>③ 本地探测</b> → <b>④ 远程决策</b> → ⑤ 执行（不实施）
-</figure>
+
+<h2 id="resources">02　部署清单与样本磁盘</h2>
+<h3 id="manifest">期望状态</h3>
+<p>控制器每次请求都读取 <a href="../../labs/LAB-06/deployment-manifest.yaml">deployment-manifest.yaml</a>。<code>desiredVersions</code> 指定目标版本，<code>releases</code> 提供 INSTALL 和 UPDATE 的镜像路径。</p>
+<pre>productAssignments:
+  gamma: [GAMMA-001]
+  delta: [DELTA-002]
+
+desiredVersions:
+  gamma: "1.0.0"
+  delta: "3.0.0"
+
+releases:
+  gamma:
+    "1.0.0": /images/gamma-1.0.0.img
+    "2.0.0": /images/gamma-2.0.0.img
+  delta:
+    "3.0.0": /images/delta-3.0.0.img
+    "3.1.0": /images/delta-3.1.0.img</pre>
+
+<h3>观测状态</h3>
+<p><a href="../../labs/LAB-06/lab.yaml">lab.yaml · storage.disks</a> 定义各盘的 <code>/etc/boot-lab/installation.env</code>。两种探测脚本均检查 ESP 中的 EFI 文件。</p>
 <table>
-<tr><th>硬件条件（假设）</th><th>取得入口 → 发现产品</th><th>本地探测</th><th>本次范围</th></tr>
-<tr><td>UEFI 可写固定 URI</td><td>固件 → 通用代理</td><td>Gamma 脚本</td><td>C1</td></tr>
-<tr><td>支持 HTTP，不能固定 URI</td><td>DHCP 给 URL → 按需发现</td><td>产品 EFI</td><td>未覆盖</td></tr>
-<tr><td>UEFI 只走 PXE</td><td>iPXE → 通用代理</td><td>Delta 脚本</td><td>C2</td></tr>
-<tr><td>Legacy BIOS PXE</td><td>iPXE → 按需发现</td><td>需非 EFI 程序</td><td>未覆盖</td></tr>
-</table>
-<p><a href="../../labs/LAB-06/config/preboot.cfg">通用引导脚本</a>内嵌在 EFI 中。它通过 <code>/api/product-discovery/序列号</code> 取得角色，再加载 <code>/角色/inspect-state.cfg</code>。所有脚本都在同一个 GRUB 实例中运行，不启动第二个 EFI。</p>
-<p><a href="../../labs/LAB-06/config/gamma/inspect-state.cfg">Gamma</a> 先读取 <code>installed_version</code>，再检查 EFI 文件；<a href="../../labs/LAB-06/config/delta/inspect-state.cfg">Delta</a> 先检查 ESP，再读取 <code>release</code>，若发现 <code>recovery.flag</code> 则上报恢复状态。两者探测结束后都调用<a href="../../labs/LAB-06/config/report-state.cfg">共用上报脚本</a>访问 <code>/api/deployment-decision/…</code> 并显示结果。通用引导脚本不读取安装状态。</p>
-<h2>04　状态模型 · Observed State 与 Desired State</h2>
-<table>
-<tr><th>概念</th><th>来源</th><th>Gamma 示例</th></tr>
-<tr><td>产品归属 · Product Assignment</td><td><code>productAssignments</code> 按产品列出设备序列号，每台设备只能出现一次</td><td>gamma: [GAMMA-001]</td></tr>
-<tr><td>观测状态 · Observed State</td><td>产品脚本读取安装记录并检查 EFI 文件是否存在</td><td>未安装，无版本</td></tr>
-<tr><td>期望状态 · Desired State</td><td><code>desiredVersions</code> 只声明各产品的目标版本</td><td>gamma: "1.0.0"</td></tr>
-<tr><td>产品发布 · Releases</td><td><code>releases</code> 按产品、版本记录镜像路径。目标版本必须已发布</td><td>1.0.0 → /images/gamma-1.0.0.img</td></tr>
-<tr><td>部署决策 · Deployment Decision</td><td>服务端比较两者，返回动作与原因</td><td>INSTALL · NOT_INSTALLED</td></tr>
-</table>
-<p>两台机器的 SMBIOS Product 都是 Workstation。序列号只作查表键，不解析前缀。若在发现后、上报前改派设备，控制器会返回 STOP。若序列号重复分配或目标版本未发布，控制器拒绝清单并返回 HTTP 503。</p>
-<h2 id="prepare">05　实验环境 · 一个通用代理与两种产品探测脚本</h2>
-<p>从 Ubuntu 仓库根目录运行。先按<a href="../quickstart/QuickStart.md">快速开始</a>准备 KVM、TAP、hostUser 和 4M OVMF。建议使用快速开始中指定版本的固件。已有 LAB-05 环境也要为 LAB-06 单独导入文件。无需图形桌面。</p>
+<thead><tr><th>磁盘</th><th>安装状态</th><th>版本</th><th>默认设备</th></tr></thead>
+<tbody>
+<tr><td>gamma-uninstalled</td><td>uninstalled</td><td>none</td><td>C1</td></tr>
+<tr><td>gamma-v1</td><td>complete</td><td>1.0.0</td><td>—</td></tr>
+<tr><td>delta-v3</td><td>complete</td><td>3.0.0</td><td>C2</td></tr>
+</tbody></table>
+
+<h2 id="prepare">03　实验执行</h2>
+<p>按<a href="../quickstart/QuickStart.md">快速开始</a>导入 OVMF。在可信隔离网络中，从仓库根目录执行。</p>
 <pre>sudo apt install ipxe
 mkdir -p labs/LAB-06/optional
 cp /usr/lib/ipxe/snponly.efi labs/LAB-06/optional/
-bash labs/LAB-06/lab.sh plan --commands
 bash labs/LAB-06/lab.sh build
-bash labs/LAB-06/lab.sh check</pre>
-<p>核对<a href="../../labs/LAB-06/lab.yaml">机器与磁盘声明</a>。如果已有可用的 LAB-05 固件，也可在构建前将其两份 OVMF 文件复制到 LAB-06 的 firmware 目录。</p>
-<p>终端 A 启动隔离网络中的 LAB-06 Deployment Server，等待 READY。保持同一服务会话，每次客户端显示 Deployment Decision 后按 Ctrl+A，再按 X 退出 QEMU。</p>
-<pre>sudo bash labs/LAB-06/lab.sh server</pre>
-<h2 id="gamma">06　同一台 Gamma，三次启动</h2>
-<figure class="flow">
-<b>① INSTALL · 1.0.0</b> → 只换样本盘 → <b>② LOCAL · 1.0.0</b> → 只改清单 → <b>③ UPDATE · 2.0.0</b>
-<figcaption>固定 GAMMA-001、Boot URI 和 EFI。第一次用默认配置，后两次都显式选择 gamma-v1。决策不会写盘，重复默认命令不会自动进入下一步。</figcaption>
-</figure>
-<h3 id="rounds">① 首次启动 · C1 需要安装，C2 本地启动</h3>
-<p>不改清单。终端 B 与 C 分别执行一行，C2 作为对照。</p>
-<pre>sudo bash labs/LAB-06/lab.sh C1
-sudo bash labs/LAB-06/lab.sh C2</pre>
-<p>在 A 中找两次 <code>GET /preboot.efi</code>。每台机器都应有一条 <code>[PRODUCT_DISCOVERY]</code>，随后下载各自的探测脚本并产生一条 <code>[DEPLOYMENT_DECISION]</code>。对照串口的 Assigned Product、Observed State、Desired State 和 Deployment Decision。</p>
-<p>留意 C1 对 <code>/api/deployment-decision/…</code> 先发 HEAD 再发 GET：先问响应长度，再取脚本。它们对应同一次启动，不是两次升级。</p>
-<p>C1 默认盘 <code>gamma-uninstalled</code> 明确记录 <code>uninstalled</code> 和 <code>none</code>，且存在 EFI 标记文件，因此返回 <code>INSTALL</code> 和 <code>/images/gamma-1.0.0.img</code>。读盘失败不代表未安装。</p>
-<h3>② 模拟安装成功 · C1 本地启动</h3>
-<p>不改清单，换成已安装 1.0.0 的样本盘。</p>
+bash labs/LAB-06/lab.sh check
+sudo bash labs/LAB-06/lab.sh server</pre>
+
+<h3 id="gamma">双机对照与 Gamma 三次启动</h3>
+<p>保持同一服务会话、设备序列号和启动入口。实验止于部署决策，切换样本盘模拟安装完成。</p>
+<table class="rounds">
+<thead><tr><th>设备</th><th>本轮变化</th><th>观测版本</th><th>目标版本</th><th>预期决策</th></tr></thead>
+<tbody>
+<tr><td>C2</td><td>Delta 对照</td><td>3.0.0</td><td>3.0.0</td><td>LOCAL</td></tr>
+<tr><td>C1 ①</td><td>初始配置</td><td>未安装</td><td>1.0.0</td><td>INSTALL</td></tr>
+<tr><td>C1 ②</td><td>换盘</td><td><b>1.0.0</b></td><td>1.0.0</td><td>LOCAL</td></tr>
+<tr><td>C1 ③</td><td>调整目标</td><td>1.0.0</td><td><b>2.0.0</b></td><td>UPDATE</td></tr>
+</tbody></table>
+<p>服务显示 <code>READY</code> 后，在另一终端逐行执行。每次核对串口的 <code>Deployment Decision</code>，按 Ctrl+A 再按 X 退出。</p>
+<pre>sudo bash labs/LAB-06/lab.sh C2
+sudo bash labs/LAB-06/lab.sh C1
+sudo bash labs/LAB-06/lab.sh C1 --disk gamma-v1</pre>
+<p>③ 仅将<a href="../../labs/LAB-06/deployment-manifest.yaml">清单</a>中的 <code>desiredVersions.gamma</code> 改为 <code>"2.0.0"</code>，再次启动。</p>
 <pre>sudo bash labs/LAB-06/lab.sh C1 --disk gamma-v1</pre>
-<p>预期 <code>LOCAL</code>。设备序列号和目标版本不变，Observed State 从未安装变为 <code>gamma 1.0.0 | complete</code>。</p>
-<h3>③ 切换目标版本 · C1 需要升级</h3>
-<p>只改<a href="../../labs/LAB-06/deployment-manifest.yaml">部署清单</a>中 <code>desiredVersions</code> 下的 gamma 一行。<code>releases</code> 已有 2.0.0，不改镜像路径。保持同一张 1.0.0 盘，无需重建或重启服务。</p>
-<pre>  gamma: "2.0.0"</pre>
-<pre>sudo bash labs/LAB-06/lab.sh C1 --disk gamma-v1</pre>
-<p>预期 <code>UPDATE</code>，镜像为 <code>/images/gamma-2.0.0.img</code>。</p>
-<h2>07　可选对照 · 只改 Delta 的目标</h2>
-<p>仅修改 <code>desiredVersions</code> 下的 delta 一行，保持 <code>delta-v3</code> 盘不变。再次启动 C2，观察它从 LOCAL 变为 UPDATE。</p>
-<pre>  delta: "3.1.0"</pre>
+
+<h2 id="extra">04　扩展实验</h2>
+<h3>调整 Delta 目标版本</h3>
+<p>将 <code>desiredVersions.delta</code> 改为 <code>"3.1.0"</code>，预期决策为 <b>UPDATE</b>。</p>
 <pre>sudo bash labs/LAB-06/lab.sh C2</pre>
-<h2>08　实验结果 · C1 的三次决策</h2>
-<table>
-<tr><th>启动</th><th>观测版本</th><th>期望版本</th><th>部署决策</th></tr>
-<tr><td>① 默认盘</td><td>未安装</td><td>1.0.0</td><td>INSTALL</td></tr>
-<tr><td>② 切换样本盘</td><td>1.0.0</td><td>1.0.0</td><td>LOCAL</td></tr>
-<tr><td>③ 修改部署清单</td><td>1.0.0</td><td>2.0.0</td><td>UPDATE</td></tr>
-</table>
-<p>对照<a href="../reference/RESULTS.md">实测记录</a>，在 <a href="../../labs/LAB-06/evidence/">evidence</a> 的同一会话中比较 http.log 和各次客户端目录里的 console.log。</p>
-<h2>09　恢复初始清单</h2>
-<p>将目标版本恢复如下，保留产品归属与发布记录。</p>
-<pre>desiredVersions:
-  gamma: "1.0.0"
-  delta: "3.0.0"</pre>
-<details><summary>可选：不改固定 URI，把 C1 改派给 Delta</summary>
-<p>将 GAMMA-001 从 gamma 列表移入 delta 列表。用已有 Delta 样本盘模拟目标产品已安装：</p>
+<h3>将 C1 改派给 Delta</h3>
+<p>保持 C1 的固定 URI，修改产品归属并挂载 Delta 样本盘。</p>
 <pre>productAssignments:
   gamma: []
   delta: [DELTA-002, GAMMA-001]</pre>
 <pre>sudo bash labs/LAB-06/lab.sh C1 --disk delta-v3</pre>
-<p>确认串口仍是 GAMMA-001，但 Assigned Product 为 delta，HTTP 日志显示 <code>/delta/inspect-state.cfg</code>。改派由清单决定，换盘只是为了演示改派后的 LOCAL。完成后把 GAMMA-001 移回 gamma 列表。</p></details>
-<p>结束后在终端 A 按 Ctrl+C 停止服务。</p>
-<h2 id="limits">10　架构边界与未覆盖场景</h2>
-<p><a href="../../labs/LAB-06/services/deployment_controller.py">部署控制器（Deployment Controller）</a>在设备启动时比较三段数字版本。版本回退、产品冲突、记录不完整或缺少启动文件时停止。切换样本盘模拟安装结果；实验不下载镜像、不写盘、不启动本地系统，也不自动同步 Git 或持续协调。</p>
-<aside>只在可信隔离网中运行。GRUB 会执行 HTTP 返回的脚本。SMBIOS 用于标识而非认证，检查文件存在也不证明系统可启动。若 C2 没有串口输出，先查 dhcp.log 中的 TFTP 传输，再查 http.log 中的 bootstrap.ipxe、preboot.efi、/api/product-discovery/ 和 Delta 探测脚本。</aside>
+<p>预期串口显示 <code>Assigned Product: delta</code>，服务端收到 <code>/delta/inspect-state.cfg</code> 请求。</p>
+<h3>恢复配置</h3>
+<p>按 Ctrl+C 停止服务，将 <code>productAssignments</code> 和 <code>desiredVersions</code> 恢复为<a href="#manifest">初始配置</a>。</p>
 </body></html>

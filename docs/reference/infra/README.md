@@ -83,7 +83,7 @@ disks:
 
 源文件目录分别为 `src/`、`config/` 和 `optional/`，由构建清单跟踪。处理方式由配方指定，源文件可无后缀。`grub` 可用 `modules: [normal, serial, echo]` 指定预加载模块，省略时沿用 grub-mkstandalone 的默认行为，模块名 `"true"` 要加引号。
 
-OVMF 固定 URI、HTTP 和 PXE 入口均接受 `efi`、`grub` 或 `prebuiltEfi`，SeaBIOS 的 PXE 入口要求 `biosPxe`，iPXE 规则要求 `ipxe`。`prebuiltEfi` 只声明文件用途，不保证固件兼容性。旧的 `file: config/…` 需改用 `grubConfig` 或 `ipxe`。旧的 `file: optional/…` 若用于 EFI 启动，改为 `prebuiltEfi`。
+OVMF 固定 URI、HTTP 和 PXE 入口均接受 `efi`、`grub` 或 `prebuiltEfi`，SeaBIOS 的 PXE 和 iPXE 入口分别要求 `biosPxe` 和 `ipxe`。按能力分派的 `bootRules.ipxe` 支持脚本或 EFI。`prebuiltEfi` 只声明文件用途，不保证固件兼容性。旧的 `file: config/…` 需改用 `grubConfig` 或 `ipxe`。旧的 `file: optional/…` 若用于 EFI 启动，改为 `prebuiltEfi`。
 
 ### HTTP 扩展
 
@@ -100,7 +100,7 @@ OVMF 固定 URI、HTTP 和 PXE 入口均接受 `efi`、`grub` 或 `prebuiltEfi`�
 `network.dhcp` 继承 [公共默认值](../../../labs/defaults.yaml)。`matches` 的键是标签名，每项指定一个 `vendorClass`、`userClass` 或 `clientArch`（0–65535）。`bootTags` 按启动方式列出必须同时满足的标签，`"!标签"` 表示排除，需加引号。只生成实际下发文件所用的匹配条件。
 
 - `bootFiles` 按机器指定 HTTP/PXE 文件，额外匹配机器 MAC。默认标签由 MAC 地址生成，如 `mac-525400420001`，机器改名不改变默认标签，可用 `macTags: {C1: desk}` 改名。`bootFiles: {}` 只分配地址。
-- `bootRules` 按请求能力指定文件，不匹配 MAC，与 `bootFiles` 互斥。按声明顺序输出规则，重叠条件应显式排除。[LAB-05](../../../labs/LAB-05/lab.yaml) 用 `pxe: [pxe, x64, "!ipxe"]` 避免重复加载第一阶段，原 `bootRules.uefiX64Pxe` 改为 `bootRules.pxe`。只需改变架构码时，覆盖 `matches: {x64: {clientArch: 9}}` 即可。
+- `bootRules` 按请求能力指定文件，不匹配 MAC，与 `bootFiles` 互斥。按声明顺序输出规则，重叠条件应显式排除。[LAB-05](../../../labs/LAB-05/lab.yaml) 用 `pxe: [pxe, x64, "!ipxe"]` 避免重复加载第一阶段，原 `bootRules.uefiX64Pxe` 改为 `bootRules.pxe`。
 - `pxe` 文件启用 TFTP；`http` 和 `ipxe` 使用实验 HTTP 地址。`forceOptions` 按标签强制下发选项；任一生效匹配声明 `noOverride: true` 时，dnsmasq 全局启用 `dhcp-no-override`。`suppressOptions` 和 `logDhcp` 分别控制不下发的默认选项和 DHCP 日志。
 
 ## 从 YAML 追踪一次启动

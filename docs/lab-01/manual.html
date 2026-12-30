@@ -1,172 +1,82 @@
 <!doctype html>
 <html lang="zh-CN">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>LAB-01 · 固件 URL 与 DHCP 分工</title>
 <style>
-body{max-width:1060px;margin:auto;padding:24px;background:#f6f7f3;color:#183441;font:16px/1.7 "Microsoft YaHei",sans-serif}
-header,pre{background:#113341;color:white;padding:18px;border-radius:10px}
-header{border-bottom:4px solid #24ad97}header small{color:#9fe8d5;letter-spacing:2px}
-h1{line-height:1.3}h2{margin-top:36px}a,summary{color:#006d61;font-weight:bold}
-nav,aside,details{background:#e3f3ef;padding:14px;margin:16px 0;border-radius:8px}
-aside{background:#fff0dc;border-left:4px solid #c5802c}summary{cursor:pointer}
-table{width:100%;background:white;border-collapse:collapse;box-sizing:border-box}
-td,th{border:1px solid #ceddd8;padding:10px;text-align:left;overflow-wrap:anywhere}
-th{background:#dfede9}pre{white-space:pre-wrap;overflow-wrap:anywhere}
-code{color:#00665b;font-weight:bold}pre code{color:inherit}
-figure{margin:20px 0;padding:16px;background:white;border:1px solid #ceddd8;border-radius:10px}
-figcaption{font-weight:bold;margin-bottom:8px}.diagram{overflow-x:auto}
-.diagram svg{display:block;width:100%;min-width:820px;height:auto;font:15px system-ui,sans-serif}
-.diagram .box{fill:#eaf5f1;stroke:#31796d;stroke-width:2}
-.diagram .service{fill:#e8f0fa;stroke:#5177a4;stroke-width:2}
-.diagram .decision{fill:#fff5da;stroke:#a67a24;stroke-width:2}
-.diagram .line{fill:none;stroke:#315750;stroke-width:2;marker-end:url(#arrow)}
-.diagram .observe{fill:none;stroke:#8b5920;stroke-width:2;stroke-dasharray:6 4;marker-end:url(#arrow)}
-.diagram text{fill:#183936}.diagram .label{font-weight:bold;font-size:17px}
-.diagram .small{font-size:13px}.diagram .edge{font-size:13px;font-weight:bold}
-@media(max-width:720px){body{padding:10px}td,th{padding:6px;font-size:14px}}
-@media print{body{padding:0}.diagram svg{min-width:0}figure,tr{break-inside:avoid}*{print-color-adjust:exact}}
+*{box-sizing:border-box}
+body{max-width:960px;margin:auto;padding:20px 20px 48px;background:#f5f8f7;color:#183936;font:16px/1.65 system-ui,sans-serif;overflow-wrap:anywhere}
+nav,header,pre,figure,details{border-radius:10px}
+nav{display:flex;gap:6px 20px;flex-wrap:wrap;background:#e3f3ef;padding:10px 14px;margin:12px 0}
+a,summary{color:#006d61;font-weight:650;text-underline-offset:3px}a:hover{color:#944b14}
+header,pre{background:#103e3b;color:white;padding:16px 20px}
+small{color:#a2e9d8;letter-spacing:2px}h1{font-size:clamp(23px,4vw,32px);margin:3px 0}
+h2{font-size:22px;margin:28px 0 10px}h3{font-size:17px;margin:18px 0 6px}
+p,pre{margin:10px 0}code,pre{font: .94em/1.65 Consolas,monospace}pre{white-space:pre-wrap}
+figure,details{margin:12px 0;padding:16px;background:white;border:1px solid #cbdad5}
+figure{text-align:center}summary,button{cursor:pointer}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px}
+.node,.server,.bar,.end{padding:10px;border-radius:8px;min-width:0}
+.node{border:1px solid #6aafa0;background:#f2faf7}
+.server{border:2px dashed #477899;background:#eff6fc;color:#174b6c}
+.bar,.end{background:#12695d;color:white;font-weight:600}
+.end{background:#103e3b;color:#a2e9d8}.bar a,.end a{color:white}
+.arrow{color:#12695d;line-height:1.6;font-weight:600}
+.node strong,.server strong{display:block}
+table{width:100%;border-collapse:collapse;background:white;margin:12px 0}
+th,td{border:1px solid #ceddd8;padding:8px 10px;text-align:left}th{background:#dfede9}tbody tr:nth-child(even){background:#f5faf9}
+td:last-child{color:#115a50;font-weight:600}
+@media(max-width:640px){body{padding:10px;font-size:15px}nav{gap:6px 12px}header,pre,figure,details{padding:12px}h2{font-size:19px}table{font-size:13px;table-layout:fixed}td,th{padding:6px 4px}.row{grid-template-columns:1fr;gap:7px}pre{font-size:13px}}
+@media print{nav{display:none}body{padding:0;font-size:10pt}figure,tr,pre{break-inside:avoid}h2,h3{break-after:avoid}*{print-color-adjust:exact}}
 </style>
 <body>
-<p>在 Ubuntu 的仓库根目录运行命令。先按<a href="../quickstart/QuickStart.md">快速开始</a>准备固件并设置 hostUser。构建后才能打开生成文件。</p>
-<header><small>LAB-01　 /　 三机对照　 /　 固件 URL</small>
+<nav><a href="../index.html">← 实验室</a><a href="../quickstart/QuickStart.md">快速开始</a><a href="../../labs/LAB-01/lab.yaml">实验声明</a><a href="#paths">三个固定 URL</a><a href="#compare">开关 DHCP</a><a href="#address">核对地址来源</a></nav>
+<header><small>LAB-01　 /　 UEFI HTTP BOOT</small>
 <h1>固件 URL 与 DHCP 分工</h1>
-固定 URL 决定启动文件；如果网卡预先配置静态地址，HTTP Boot 会使用它吗？</header>
-<nav><a href="../index.html">实验首页</a>　<a href="../../labs/LAB-01/lab.yaml">资源声明</a>　<a href="#flow">启动流程</a>　<a href="#start">启动</a>　<a href="#evidence">C3 的发现</a></nav>
+固定启动 URL 并预设静态 IPv4 地址后，OVMF 能否在没有 DHCP 服务的情况下完成 HTTP Boot？</header>
 
-<h2>虚拟机声明</h2>
-<p>下表为 <a href="../../labs/LAB-01/lab.yaml">lab.yaml</a> 的默认配置；修改后以文件为准。三台客户机均无盘，DHCP 不下发启动文件。</p>
-<table><tr><th>客户机 / MAC</th><th>IPv4 配置</th><th>固定启动 URI</th></tr>
-<tr><td>C1<br>52:54:00:42:00:01</td><td>DHCP</td><td>http://192.0.2.1/one.efi</td></tr>
-<tr><td>C2<br>52:54:00:42:00:02</td><td>DHCP</td><td>http://192.0.2.1/two.efi</td></tr>
-<tr><td>C3<br>52:54:00:42:00:03</td><td>静态 192.0.2.13/24<br>网关 192.0.2.1</td><td>http://192.0.2.1/three.efi</td></tr></table>
-<p><a href="../../labs/infra/src/config/model.py">校验与 DHCP</a>　<a href="../../labs/infra/src/providers/firmware.py">UEFI 编码与读回</a>　<a href="../../labs/infra/src/orchestration/build.py">镜像构建</a>　<a href="../../labs/infra/src/lab.py">QEMU 启动</a>　<a href="../../labs/LAB-01/evidence/">证据目录</a></p>
-
-<h2 id="flow">01　启动流程</h2>
-<p>图中 C3 的静态地址是<strong>启动前的配置</strong>，并非对启动结果的保证。窄屏可左右滚动查看完整图示。</p>
-<figure><figcaption>图 1　三台客户机的固定 URI 与地址对照</figcaption>
-<div class="diagram"><svg viewBox="0 0 1000 520" role="img" aria-labelledby="boot-title boot-desc">
-<title id="boot-title">LAB-01 三机 HTTP Boot 流程</title>
-<desc id="boot-desc">C1 和 C2 通过 DHCP 获取地址，分别从固件固定 URI 加载 one.efi 和 two.efi。C3 预先设置静态地址和 three.efi URI；启动后观察是否请求 DHCP、HTTP 使用什么来源地址。三台机器的启动文件 URI 均来自固件。</desc>
-<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#315750"/></marker></defs>
-<rect class="box" x="25" y="20" width="285" height="65" rx="8"/><text x="167" y="48" text-anchor="middle" class="label">C1 · OVMF</text><text x="167" y="70" text-anchor="middle" class="small">MAC 结尾 01 · 固件 URI</text>
-<rect class="box" x="357" y="20" width="285" height="65" rx="8"/><text x="499" y="48" text-anchor="middle" class="label">C2 · OVMF</text><text x="499" y="70" text-anchor="middle" class="small">MAC 结尾 02 · 固件 URI</text>
-<rect class="box" x="690" y="20" width="285" height="65" rx="8"/><text x="832" y="48" text-anchor="middle" class="label">C3 · OVMF</text><text x="832" y="70" text-anchor="middle" class="small">MAC 结尾 03 · 固件 URI</text>
-<path class="line" d="M167 85 V120"/><path class="line" d="M499 85 V120"/><path class="line" d="M832 85 V120"/>
-<rect class="service" x="25" y="122" width="285" height="78" rx="8"/><text x="167" y="152" text-anchor="middle">DHCP 获取网络地址</text><text x="167" y="177" text-anchor="middle" class="small">DHCP 不提供启动文件</text>
-<rect class="service" x="357" y="122" width="285" height="78" rx="8"/><text x="499" y="152" text-anchor="middle">DHCP 获取网络地址</text><text x="499" y="177" text-anchor="middle" class="small">DHCP 不提供启动文件</text>
-<rect class="decision" x="690" y="122" width="285" height="78" rx="8"/><text x="832" y="152" text-anchor="middle">启动前写入静态 IPv4</text><text x="832" y="177" text-anchor="middle" class="small">192.0.2.13/24 · 网关 192.0.2.1</text>
-<path class="line" d="M167 200 V252"/><path class="line" d="M499 200 V252"/><path class="observe" d="M832 200 V252"/>
-<rect class="service" x="25" y="254" width="285" height="85" rx="8"/><text x="167" y="284" text-anchor="middle">HTTP 请求 /one.efi</text><text x="167" y="312" text-anchor="middle" class="small">CLIENT ONE / EFI RUNNING</text>
-<rect class="service" x="357" y="254" width="285" height="85" rx="8"/><text x="499" y="284" text-anchor="middle">HTTP 请求 /two.efi</text><text x="499" y="312" text-anchor="middle" class="small">CLIENT TWO / EFI RUNNING</text>
-<rect class="decision" x="690" y="254" width="285" height="85" rx="8"/><text x="832" y="282" text-anchor="middle">启动时实际发生什么？</text><text x="832" y="309" text-anchor="middle" class="small">观察 DHCP、HTTP 来源和启动结果</text>
-<path class="observe" d="M832 339 V390"/>
-<rect class="box" x="690" y="392" width="285" height="95" rx="8"/><text x="832" y="421" text-anchor="middle" class="label">对比两次启动</text><text x="832" y="447" text-anchor="middle" class="small">关闭 DHCP 后还能下载吗？</text><text x="832" y="470" text-anchor="middle" class="small">核对网络抓包及 HTTP 日志</text>
-<text x="25" y="401" class="edge">固定 URI 来自固件，不来自 DHCP</text>
-<text x="25" y="429" class="small">实线：预期路径　　虚线：待观察和检查</text>
-<text x="25" y="455" class="small">C1 / C2：EFI 程序　·　C3：GRUB 脚本</text>
-</svg></div></figure>
-<p><a href="../../labs/LAB-01/src/one.c">one.c</a>　<a href="../../labs/LAB-01/src/two.c">two.c</a>　<a href="../../labs/LAB-01/config/three.cfg">three.cfg</a>　<a href="../../labs/LAB-01/src/uefi.h">uefi.h</a></p>
-<p>C3 的 <code>three.efi</code> 显示启动标记，并用 <code>net_ls_addr</code> 列出 GRUB 可见的 MAC 和 IP。列表可能为空，脚本不主动申请租约。下载时使用的地址以抓包和 HTTP 日志为准。</p>
-
-<h2 id="start">02　构建与启动</h2>
-<h3>实验前准备</h3>
-<p>先停止仍在运行的客户端和服务，再依次执行：</p>
-<pre>bash labs/LAB-01/lab.sh plan --commands
-bash labs/LAB-01/lab.sh build
-bash labs/LAB-01/lab.sh check</pre>
-<p><code>plan</code> 预览启动计划和配置；<code>build</code> 生成实验文件；<code>check</code> 验证产物与配置是否一致。</p>
-
-<h3>第一组：DHCP 开启</h3>
-<p>在终端 S 启动服务，看到 READY 后保留窗口，并记下打印的会话目录。</p>
-<pre>sudo bash labs/LAB-01/lab.sh server</pre>
-<p>在另一个终端依次启动客户机；也可仅启动 C3。启动命令会打印该次客户端的记录目录。</p>
+<h2 id="paths">01　三个固定 URL</h2>
+<figure>
+<div class="server"><strong>DHCP · 仅分配网络参数</strong>bootFiles: {}</div>
+<div class="arrow">↓</div>
+<div class="row">
+ <div class="node"><strong>C1 · DHCP</strong>固定 URL → <a href="../../labs/LAB-01/src/one.c">/one.efi</a><div class="arrow">↓</div>CLIENT ONE</div>
+ <div class="node"><strong>C2 · DHCP</strong>固定 URL → <a href="../../labs/LAB-01/src/two.c">/two.efi</a><div class="arrow">↓</div>CLIENT TWO</div>
+ <div class="node"><strong>C3 · 预设静态 IPv4</strong>固定 URL → <a href="../../labs/LAB-01/config/three.cfg">/three.efi</a><div class="arrow">↓</div>CLIENT THREE</div>
+</div>
+</figure>
+<p>三台机器的 <a href="../../labs/LAB-01/lab.yaml">httpBootUrl</a> 均指向 192.0.2.1。C3 的网卡变量预设 192.0.2.13/24，网关为 192.0.2.1。启动项中的 IPv4 设备路径仍选择 DHCP。</p>
+<h2 id="compare">02　开关 DHCP</h2>
+<p>在 Ubuntu 仓库根目录运行。服务显示 READY 后，在另一终端逐台启动，按 Ctrl+A 再按 X 退出客户端。</p>
+<pre>bash labs/LAB-01/lab.sh build
+bash labs/LAB-01/lab.sh check
+sudo bash labs/LAB-01/lab.sh server</pre>
 <pre>sudo bash labs/LAB-01/lab.sh C1
 sudo bash labs/LAB-01/lab.sh C2
 sudo bash labs/LAB-01/lab.sh C3</pre>
-<p>每台客户机的串口输出直接显示在启动终端。按 Ctrl+A，松开后按 x 退出该客户机；完成本组后在 S 按 Ctrl+C。每次普通启动都从构建产物复制一份全新固件变量。</p>
-
-<h3>第二组：DHCP 关闭</h3>
-<p>停止第一组所有客户机和服务，再启动一个新会话；HTTP 和抓包仍运行，DHCP 不启动。</p>
+<p>在服务端按 Ctrl+C，关闭 DHCP 后重开服务，保留 HTTP 和抓包。</p>
 <pre>sudo bash labs/LAB-01/lab.sh server --no-dhcp</pre>
-<p>在另一个终端启动 C3，观察后按 Ctrl+A、x 退出，最后在 S 按 Ctrl+C。记录新的会话目录和客户端目录，与第一组分别对照。</p>
+<p>在客户端终端重复启动 C3。</p>
 <pre>sudo bash labs/LAB-01/lab.sh C3</pre>
-<aside>固定 URI 不保证固件跳过 DHCP。第二组用于观察没有 DHCP 应答时的实际行为；结果以本次固件、日志和抓包为准。</aside>
-
-<h2 id="evidence">03　为什么 C3 没有使用静态 IP？</h2>
-<p>这个实验把<strong>保存的网络配置</strong>与<strong>本次启动实际使用的地址</strong>区分开来。C3 启动前配置了静态地址 <code>192.0.2.13/24</code> 和固定 URI，但当前 OVMF 的 HTTP Boot 路径仍会发起 DHCP。它用 DHCP 获得的地址通信，同时使用固件中指定的 URI 下载文件。</p>
-
-<figure><figcaption>图 2　C3 的启动路径：静态配置、DHCP 地址与固定 URI</figcaption>
-<div class="diagram"><svg viewBox="0 0 1000 650" role="img" aria-labelledby="c3-title c3-desc">
-<title id="c3-title">C3 静态配置与 HTTP Boot 实际路径</title>
-<desc id="c3-desc">C3 预设静态地址和网关，启动项包含固定 URI 且 IPv4 设备路径标记为 DHCP。开启 DHCP 时，C3 获得 192.0.2.118，再使用固定 URI 下载运行 three.efi；关闭 DHCP 时，Discover 没有应答，也没有观察到 HTTP 请求。</desc>
-<rect class="box" x="25" y="25" width="310" height="115" rx="8"/>
-<text x="180" y="54" text-anchor="middle" class="label">启动前 · 网卡配置变量</text>
-<text x="180" y="81" text-anchor="middle">静态 192.0.2.13/24</text>
-<text x="180" y="106" text-anchor="middle" class="small">网关 192.0.2.1</text>
-<path class="observe" d="M180 140 V187"/>
-<rect class="decision" x="25" y="189" width="310" height="125" rx="8"/>
-<text x="180" y="219" text-anchor="middle" class="label">保存值 ≠ 本次通信地址</text>
-<text x="180" y="246" text-anchor="middle" class="small">预设地址：192.0.2.13</text>
-<text x="180" y="269" text-anchor="middle" class="small">下载来源：192.0.2.118</text>
-<text x="180" y="292" text-anchor="middle" class="small">实际使用的地址要看日志与流量</text>
-<rect class="box" x="380" y="25" width="595" height="105" rx="8"/>
-<text x="677" y="54" text-anchor="middle" class="label">C3 · OVMF HTTP Boot 启动项</text>
-<text x="677" y="81" text-anchor="middle">固定 URI：http://192.0.2.1/three.efi</text>
-<text x="677" y="106" text-anchor="middle" class="small">本实验的 IPv4 设备路径标记为 DHCP</text>
-<path class="line" d="M677 130 V158"/>
-<rect class="service" x="380" y="160" width="595" height="85" rx="8"/>
-<text x="677" y="190" text-anchor="middle" class="label">HTTP Boot 发现启动信息 → 发起 DHCP</text>
-<text x="677" y="217" text-anchor="middle" class="small">HttpBootLoadFile → HttpBootDiscoverBootInfo → DHCP</text>
-<path class="line" d="M677 245 V270 H525 V298"/><path class="line" d="M677 245 V270 H830 V298"/>
-<rect class="service" x="380" y="300" width="290" height="115" rx="8"/>
-<text x="525" y="331" text-anchor="middle" class="label">DHCP 开启 · 一次成功</text>
-<text x="525" y="358" text-anchor="middle" class="small">Discover → Offer → Request → ACK</text>
-<text x="525" y="384" text-anchor="middle">获得 192.0.2.118</text>
-<rect class="decision" x="685" y="300" width="290" height="115" rx="8"/>
-<text x="830" y="331" text-anchor="middle" class="label">DHCP 关闭 · 一次对照</text>
-<text x="830" y="358" text-anchor="middle">发送 Discover，无应答</text>
-<text x="830" y="384" text-anchor="middle" class="small">没有观察到 HTTP 请求</text>
-<path class="line" d="M525 415 V445"/><path class="line" d="M830 415 V445"/>
-<rect class="box" x="380" y="447" width="290" height="130" rx="8"/>
-<text x="525" y="477" text-anchor="middle" class="label">HTTP 使用固定 URI</text>
-<text x="525" y="504" text-anchor="middle" class="small">来源 192.0.2.118</text>
-<text x="525" y="528" text-anchor="middle" class="small">HEAD / GET /three.efi：200</text>
-<text x="525" y="553" text-anchor="middle" class="small">CLIENT THREE / GRUB RUNNING</text>
-<rect class="decision" x="685" y="447" width="290" height="130" rx="8"/>
-<text x="830" y="477" text-anchor="middle" class="label">未观察到 HTTP 下载</text>
-<text x="830" y="504" text-anchor="middle" class="small">本次对照不能证明</text>
-<text x="830" y="528" text-anchor="middle" class="small">静态地址可用于 HTTP Boot</text>
-<text x="25" y="615" class="small">图中地址来自一次实验，实际分配的地址可能不同。</text>
-</svg></div></figure>
-
-<h3>从源码理解这条路径</h3>
-<p>对照 EDK II 2024.02 上游源码：<a href="https://github.com/tianocore/edk2/blob/edk2-stable202402/NetworkPkg/HttpBootDxe/HttpBootImpl.c#L331">HttpBootLoadFile</a> 在需要发现启动信息时调用 <a href="https://github.com/tianocore/edk2/blob/edk2-stable202402/NetworkPkg/HttpBootDxe/HttpBootClient.c#L539">HttpBootDiscoverBootInfo</a>；后者发起 DHCP。<a href="https://github.com/tianocore/edk2/blob/edk2-stable202402/NetworkPkg/HttpBootDxe/HttpBootDhcp4.c#L859">DHCPv4 流程</a>将取得的地址记为 <code>StationIp</code>，而 <a href="https://github.com/tianocore/edk2/blob/edk2-stable202402/NetworkPkg/HttpBootDxe/HttpBootClient.c#L214">URI 处理</a>在存在固定 URI 时使用该 URI。</p>
-<p>值得注意的是，DHCP 流程会先把通用 IPv4 配置策略设为 Static，却仍由 HTTP Boot 单独执行 DHCP；因此看到 Static 并不代表本次没有 DHCP。</p>
-<h3>进一步思考：社区尝试与不同固件</h3>
-<p>本实验的静态 IP 写入网卡配置变量，而启动项中的 IPv4 设备路径标记为 DHCP。当前观察及源码解释适用于这条启动路径，不能据此断定其他设备路径、固件版本或厂商都一样。</p>
-<p>比较多个上游 EDK II stable 版本，直到 <a href="https://github.com/tianocore/edk2/blob/edk2-stable202611/NetworkPkg/HttpBootDxe/HttpBootClient.c#L539">edk2-stable202611</a>，发现上述启动信息发现路径仍会调用 DHCP。这是源码比较，并非逐版本开机测试；尚未实测确认某个商业固件型号和版本支持无 DHCP 的原生静态 HTTP Boot，也不能保证升级即可解决。</p>
-<p>社区曾提出<a href="https://github.com/tianocore/edk2/issues/9965">静态 HTTP Boot 补丁及测试方案</a>，尝试从设备路径获取静态地址并绕过 DHCP。该议题在 2026 年 12 月查看时仍开放；这说明有人探索过不同实现，并不证明补丁已合入上游或已用于某个商业固件版本。</p>
-<p>固件开发并非所有厂商使用同一份代码，可以从这几层理解：</p>
-<ul>
-<li><strong>UEFI / PI</strong> 定义固件接口与平台相关约定，不是唯一的一套固件实现。</li>
-<li><strong><a href="https://www.tianocore.org/">EDK II</a></strong> 是开源固件开发平台；本实验的 <strong>OVMF</strong> 基于 EDK II，运行在 QEMU 提供的虚拟硬件上。</li>
-<li><strong>AMI、Insyde 等</strong>提供商业 UEFI 固件平台，例如 <a href="https://www.ami.com/products/aptio-v/">AMI Aptio V</a> 和 <a href="https://www.insyde.com/products/insydeh2o/">InsydeH2O</a>。整机厂商还会结合芯片平台、网卡驱动及自身修改。</li>
-</ul>
-<p>因此，不同固件可能共享规范或部分代码，却不一定使用相同的 HTTP Boot 实现。设置界面有“静态 IP”选项，也不能单凭这一点断定原生 HTTP Boot 会使用它；需要结合具体型号、版本、启动项和抓包验证。</p>
-
-<details><summary>复核本轮网络流量</summary>
-<p>服务停止后，将 <code>SESSION</code> 替换为本组 READY 打印的目录。抓包保留全部 DHCP 报文（应答可能广播），以 DHCP 报文中的 MAC 区分客户机；同时检查 HTTP 日志和 C3 的 <code>console.log</code>。关闭 DHCP 的会话没有 <code>dhcp.log</code>。</p>
+<table>
+<thead><tr><th>C3 对照</th><th>DHCP 预期</th><th>HTTP 预期</th></tr></thead>
+<tbody>
+<tr><td>开启 DHCP</td><td>获得租约</td><td>从租约地址请求 /three.efi</td></tr>
+<tr><td>关闭 DHCP</td><td>Discover 无应答</td><td>无 /three.efi 请求</td></tr>
+</tbody></table>
+<h2 id="address">03　核对地址来源</h2>
+<p>以 C3 的 MAC <code>52:54:00:42:00:03</code> 匹配 DHCP 报文，再与 HTTP 请求源地址对照。GRUB 的 <code>net_ls_addr</code> 显示接管后的接口状态。</p>
+<p>停止服务后，将 SESSION 设为对应会话目录。</p>
 <pre>SESSION='labs/LAB-01/evidence/会话目录'
-sudo tcpdump -nn -e -vv -r "$SESSION/boot.pcap" '(udp and (port 67 or port 68)) or (ether host 52:54:00:42:00:03 and (arp or tcp port 80))'
-grep -E 'HEAD|GET' "$SESSION/http.log"</pre>
-<p>证据保存在本机，不随仓库发布。</p></details>
-
-<details><summary>可选对照 · 手动设置 C1 静态 IPv4</summary>
-<p>停止原来的服务，按上述关闭 DHCP 的命令重开 S，在单独客户端终端进入固件设置：</p>
+sudo tcpdump -nn -e -vv -r "$SESSION/boot.pcap" '(udp port 67 or udp port 68) or (ether host 52:54:00:42:00:03 and tcp port 80)'
+grep 'three.efi' "$SESSION/http.log"</pre>
+<p>在 EDK II 2024.02 中，<a href="https://github.com/tianocore/edk2/blob/edk2-stable202402/NetworkPkg/HttpBootDxe/HttpBootClient.c#L539">HttpBootDiscoverBootInfo</a> 发起 DHCP，<a href="https://github.com/tianocore/edk2/blob/edk2-stable202402/NetworkPkg/HttpBootDxe/HttpBootDhcp4.c#L859">StationIp</a> 取自租约，下载地址沿用<a href="https://github.com/tianocore/edk2/blob/edk2-stable202402/NetworkPkg/HttpBootDxe/HttpBootClient.c#L214">固件 URI</a>。</p>
+<p>2020 年，社区提交了<a href="https://github.com/tianocore/edk2/issues/9965">静态 HTTP Boot 补丁和测试用例</a>，尝试从启动项的设备路径读取静态 IPv4 地址，跳过 DHCP。该议题仍开放，未见合入记录。</p>
+<details><summary>扩展 · 手动配置 C1 静态 IPv4</summary>
+<p>重开无 DHCP 会话，进入固件设置。</p>
 <pre>sudo bash labs/LAB-01/lab.sh C1 --setup</pre>
-<p>在 Device Manager → Network Device List → 末尾 01 的网卡 → IPv4 Network Configuration，勾选 Configured，关闭 Enable DHCP，设置地址 192.0.2.11、掩码 255.255.255.0、网关 192.0.2.1，DNS 留空。保存并退出，按 Ctrl+A 再按 x 退出。保留同一 S 会话。</p>
+<p>Device Manager → Network Device List → MAC 末尾 01 → IPv4 Network Configuration。勾选 Configured，关闭 Enable DHCP，填写 192.0.2.11、255.255.255.0、网关 192.0.2.1，DNS 留空。</p>
+<p>保存后退出客户机，在同一服务会话复用变量副本，检查 DHCP 请求与 /one.efi 下载。</p>
 <pre>sudo bash labs/LAB-01/lab.sh C1 --resume</pre>
-<p>复用刚才手动修改的变量副本，观察 DHCP 和 HTTP。默认开机不会沿用这些修改。</p></details>
-<details><summary>迁移运行资源</summary><p>保留本实验目录及同级的 <a href="../../labs/infra/">infra</a> 和 <a href="../../labs/defaults.yaml">defaults.yaml</a>；手册单独保存在 docs 中。</p></details>
+</details>
 </body></html>

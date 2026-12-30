@@ -15,6 +15,22 @@ LABS = Path(__file__).resolve().parents[3]
 
 
 class ResourceTests(unittest.TestCase):
+    def test_ipxe_target_uses_declared_tags(self):
+        data = read_yaml(LABS / "LAB-06/lab.yaml")
+        data["network"]["dhcp"]["bootTags"]["ipxe"] = ["ipxe"]
+        self.assertIn("dhcp-boot=tag:ipxe,http://192.0.2.1/preboot.efi",
+                      dhcp_config(resolve_config(data)).splitlines())
+        for resource in ("report-state.cfg", "undeclared"):
+            data["network"]["dhcp"]["bootRules"]["ipxe"] = resource
+            with self.assertRaisesRegex(ValueError, "iPXE"):
+                resolve_config(data)
+
+    def test_bios_ipxe_rejects_efi(self):
+        data = read_yaml(LABS / "LAB-05/lab.yaml")
+        data["network"]["dhcp"]["bootRules"]["ipxe"] = "snponly.efi"
+        with self.assertRaisesRegex(ValueError, "SeaBIOS"):
+            resolve_config(data)
+
     def test_rename_preserves_dispatch_and_changes_artifact_names(self):
         data, original = declaration(LABS / "LAB-02/lab.yaml")
         name = "edge-Node.01"

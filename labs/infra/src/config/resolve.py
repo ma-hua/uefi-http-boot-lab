@@ -157,7 +157,8 @@ def resolve_network(net: Network) -> NetworkPlan:
 def check_target(assets: dict[str, Asset], mode: BootMode, filename: str):
     target = assets.get(filename)
     if mode == "ipxe":
-        require(target and target.kind == "ipxe", f"缺少 iPXE 脚本 {filename}")
+        require(target and (target.kind == "ipxe" or target.efi_bootable),
+                f"iPXE 需要脚本或可启动 EFI 资源 {filename}")
     elif mode == "pxe":
         require(target and (target.efi_bootable or target.kind == "biosPxe"),
                 f"PXE 缺少 EFI 或 BIOS 网络加载器 {filename}")
@@ -222,7 +223,7 @@ def boot_entries(name: str, machine: Machine, net: NetworkPlan, assets: dict[str
     if bios:
         require(len(order) == 1 and order[0] in ("pxe", "ipxe"), name + " ROM 需指定一个 PXE 或 iPXE 入口")
     else:
-        require("ipxe" not in order, name + " OVMF 不能直接执行 iPXE 脚本")
+        require("ipxe" not in order, name + " OVMF 不能直接使用 iPXE 启动项")
     require(("uri" in order) == (machine.httpBootUrl is not None), name + " 固件 URL 与启动项不对应")
     dhcp = net.spec.dhcp
     expected = set(order) - {"uri"}
@@ -247,6 +248,9 @@ def boot_entries(name: str, machine: Machine, net: NetworkPlan, assets: dict[str
         # 按能力分派的资源已经在 check_policy 中统一验证。
         if mode == "uri" or isinstance(dhcp, PerMachineDhcp):
             check_target(assets, mode, filename)
+        if bios and mode == "ipxe":
+            require(not assets[filename].efi_bootable,
+                    f"machines.{name} SeaBIOS iPXE 不能执行 EFI {filename}")
         if mode == "pxe":
             require((assets[filename].kind == "biosPxe") == bios,
                     f"machines.{name} PXE 加载器 {filename} 与固件不匹配")
