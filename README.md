@@ -18,6 +18,7 @@
 | [LAB-04](docs/lab-04/manual.html) | GRUB 能在启动内核前检查磁盘状态吗？ |
 | [LAB-04B](docs/lab-04b/manual.html) | 两个固定 URI 能否在同一网络独立启动？ |
 | [LAB-05](docs/lab-05/manual.html) | 固件 URL、BIOS iPXE 和 UEFI PXE 如何共存？ |
+| [LAB-06 · 声明式部署管理探索](docs/lab-06/manual.html) | 不同启动路径如何共用一个 EFI，由服务端按清单分配产品，并根据探测结果和目标版本做出启动时决策？ |
 
 实验代码、声明和运行资源仍在 [labs](labs/)；网页中指向构建产物和运行记录的链接需完成相应步骤后才能打开。
 

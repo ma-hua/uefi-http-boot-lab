@@ -62,6 +62,8 @@ sudo usermod -aG kvm "$USER"
 
 Running a lab's server and clients uses `sudo`; building and checking should be done as your ordinary user.
 
+**LAB-06 and full-suite builds:** Install `ipxe` and follow the [Declarative Deployment Management manual](../lab-06/manual.html#prepare) to copy `snponly.efi` into LAB-06's own optional directory. No graphical desktop is needed.
+
 ## 4. Import OVMF firmware
 
 Firmware is not included in the repository. If your system has both 4M OVMF files in `/usr/share/OVMF`, run `bash labs/import-firmware.sh`. Otherwise, the following example extracts the Ubuntu package used in testing:

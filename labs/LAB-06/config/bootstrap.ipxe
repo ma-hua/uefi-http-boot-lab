@@ -1,0 +1,5 @@
+#!ipxe
+chain http://@SERVER@/preboot.efi || goto failed
+:failed
+echo STOP - generic pre-boot agent failed
+sleep 3600

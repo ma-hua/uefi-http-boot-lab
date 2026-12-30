@@ -102,6 +102,84 @@ class LabTests(unittest.TestCase):
         self.assertEqual({path.name for path, _, _ in build.boot_images(lab, Path("build"))},
                          {"C1-uri.fd", "C3-pxe.fd"})
 
+    def test_lab_06_deployment_decision(self):
+        cfg, _ = self.open_lab("LAB-06")
+        state = yaml.safe_load(Path("deployment-manifest.yaml").read_text())
+        http = cfg["services"]["http"]
+        module = service.provider(http["provider"])
+        handler = module["DeploymentRequestHandler"]
+        with TemporaryDirectory() as folder, ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+            os.chdir(folder)
+            module["configure_http"](server, http["config"])
+            worker = Thread(target=server.serve_forever)
+            worker.start()
+
+            def request(path, method="GET", expected=200):
+                conn = HTTPConnection(*server.server_address, timeout=3)
+                try:
+                    conn.request(method, path)
+                    response = conn.getresponse()
+                    self.assertEqual(response.status, expected)
+                    return response.getheader("Content-Length"), response.read().decode()
+                finally:
+                    conn.close()
+
+            try:
+                manifest = Path("deployment-manifest.yaml")
+                groups = state["productAssignments"]
+                manifest.write_text(yaml.safe_dump(state))
+                discovery = "/api/product-discovery/GAMMA-001"
+                length, body = request(discovery)
+                self.assertEqual(request(discovery, "HEAD"), (length, ""))
+                self.assertEqual(body, "set product=gamma\n")
+                self.assertIn("UNKNOWN_DEVICE", request("/api/product-discovery/UNKNOWN")[1])
+                def gamma_report(disk):
+                    record = cfg["storage"]["disks"][disk]["grubEnv"]
+                    return (f"/api/deployment-decision/GAMMA-001/gamma/{record['device_role']}/"
+                            f"{record['installed_version']}/{record['install_status']}/present")
+
+                uninstalled = gamma_report(cfg["machines"]["C1"]["disk"])
+                installed = gamma_report("gamma-v1")
+                _, body = request(uninstalled)
+                self.assertIn("set desired_version=1.0.0", body)
+                self.assertIn("set action=INSTALL", body)
+                self.assertIn("set image=/images/gamma-1.0.0.img", body)
+                self.assertIn("set action=STOP", request(uninstalled.replace("001", "002"))[1])
+                self.assertIn("set action=STOP", request(uninstalled.replace("uninstalled", "complete"))[1])
+                self.assertIn("set action=LOCAL", request(installed)[1])
+                state["desiredVersions"]["gamma"] = "2.0.0"
+                manifest.write_text(yaml.safe_dump(state))
+                self.assertIn("set action=INSTALL", request(uninstalled)[1])
+                _, body = request(installed)
+                self.assertIn("set action=UPDATE", body)
+                self.assertIn("set image=/images/gamma-2.0.0.img", body)
+
+                groups["delta"].append("GAMMA-001")
+                manifest.write_text(yaml.safe_dump(state))
+                request(discovery, expected=503)
+                groups["gamma"].clear()
+                manifest.write_text(yaml.safe_dump(state))
+                self.assertEqual(request(discovery)[1], "set product=delta\n")
+                self.assertIn("ASSIGNMENT_CHANGED", request(installed)[1])
+                self.assertIn("PRODUCT_MISMATCH", request(installed.replace("/gamma/gamma/", "/delta/gamma/"))[1])
+                report = "/api/deployment-decision/DELTA-002/delta/delta/3.0.0/complete/present"
+                length, body = request(report)
+                self.assertEqual(request(report, "HEAD"), (length, ""))
+                self.assertIn("set action=LOCAL", body)
+                state["desiredVersions"]["delta"] = "3.1.0"
+                manifest.write_text(yaml.safe_dump(state))
+                _, body = request(report)
+                self.assertIn("set action=UPDATE", body)
+                self.assertIn("set image=/images/delta-3.1.0.img", body)
+                self.assertIn("set action=STOP", request(report.replace("present", "missing"))[1])
+                state["desiredVersions"]["delta"] = "4.0.0"
+                manifest.write_text(yaml.safe_dump(state))
+                request(report, expected=503)
+            finally:
+                server.shutdown()
+                worker.join()
+                os.chdir(ROOT)
+
     def test_registration(self):
         cfg, _ = self.open_lab("LAB-05")
         clients = {m["nic"]["mac"]: (m["smbios"]["product"], m["smbios"]["serial"])

@@ -13,6 +13,9 @@
 <h2>LAB-05 · 三种入口与首次注册</h2>
 <main><a href="lab-05/manual.html">三机实验手册</a>　<a href="../labs/LAB-05/lab.yaml">lab.yaml</a>
 <p>对照固件 URL、网卡 iPXE ROM 与 UEFI PXE。观察同一 MAC 如何按请求能力获得不同启动文件，再验证内存注册和在线改派。</p></main>
+<h2>LAB-06 · 声明式部署管理探索</h2>
+<main><a href="lab-06/manual.html">Declarative Deployment Management</a>　<a href="lab-06/manual.html#gamma">Gamma 三次启动</a>　<a href="../labs/LAB-06/deployment-manifest.yaml">部署清单</a>
+<p>固定 URI 与 PXE 加载同一份 EFI。服务端按序列号分配产品角色，客户端运行对应的探测脚本。服务端比较观测状态与目标版本，给出部署建议。</p></main>
 <h2>从声明到运行记录</h2><main>
 <div class="step"><b>公共配置与实验差异</b>　<a href="../labs/defaults.yaml">defaults.yaml</a> 提供共享平台、网络与机器参数。每组 lab.yaml 声明覆盖值、机器身份和资源。在实验目录运行 <code>bash lab.sh plan --resolved</code> 查看完整配置。</div>
 <div class="down">↓</div>

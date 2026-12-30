@@ -1,0 +1,16 @@
+# Deployment Manifest · 部署清单
+productAssignments:
+  gamma: [GAMMA-001]
+  delta: [DELTA-002]
+
+desiredVersions:
+  gamma: "1.0.0"
+  delta: "3.0.0"
+
+releases:
+  gamma:
+    "1.0.0": /images/gamma-1.0.0.img
+    "2.0.0": /images/gamma-2.0.0.img
+  delta:
+    "3.0.0": /images/delta-3.0.0.img
+    "3.1.0": /images/delta-3.1.0.img

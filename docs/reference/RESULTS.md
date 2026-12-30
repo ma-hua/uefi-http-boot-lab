@@ -1,5 +1,24 @@
 # 实验观察记录
 
+## LAB-06 · 声明式部署管理探索
+
+**Manifest-driven、Boot-time Deployment Decision** · C1 从固定 URI、C2 经 PXE 和 iPXE 获取同一份 `preboot.efi`。服务端按[部署清单](../../labs/LAB-06/deployment-manifest.yaml)中的序列号分配产品角色。两台机器各自执行产品探测脚本，向部署控制器上报观测状态。
+
+### 双机实测 · C2 对照与 C1 三次启动
+
+WSL2、QEMU/KVM，同一服务会话。先启动 C2，确认 Delta 读取 `release` 后返回 LOCAL。再按[实验手册](../lab-06/manual.html#gamma)启动 C1 三次：从默认未安装盘开始，第二次仅切换到 `gamma-v1`，第三次仅将 `desiredVersions.gamma` 改为 `2.0.0`。以下为 HTTP 日志摘录：
+
+```text
+[PRODUCT_DISCOVERY] device=DELTA-002 product=delta
+[DEPLOYMENT_DECISION] device=DELTA-002 product=delta observed=3.0.0 desired=3.0.0 action=LOCAL reason=VERSION_CURRENT
+[PRODUCT_DISCOVERY] device=GAMMA-001 product=gamma
+[DEPLOYMENT_DECISION] device=GAMMA-001 product=gamma observed=none desired=1.0.0 action=INSTALL reason=NOT_INSTALLED
+[DEPLOYMENT_DECISION] device=GAMMA-001 product=gamma observed=1.0.0 desired=1.0.0 action=LOCAL reason=VERSION_CURRENT
+[DEPLOYMENT_DECISION] device=GAMMA-001 product=gamma observed=1.0.0 desired=2.0.0 action=UPDATE reason=VERSION_OUTDATED
+```
+
+C1 对决策路径先发 HEAD 再发 GET，每次启动只记录一条决策。串口显示 INSTALL 和 UPDATE 分别返回 `/images/gamma-1.0.0.img`、`/images/gamma-2.0.0.img`，LOCAL 不返回镜像路径。全程未重建 EFI、重启服务或执行实际部署。
+
 ## LAB 05 · 按 DHCP 请求能力分派
 
 在 WSL2 Ubuntu 22.04 的临时副本中使用本机普通账户、QEMU/KVM 和固定摘要的固件。三台客户机同时启动，使用无窗口模式和 QEMU 屏幕抓图核对结果。六组实验构建成功，全部七项基础设施测试通过。本轮开机仅验证 LAB 05。
