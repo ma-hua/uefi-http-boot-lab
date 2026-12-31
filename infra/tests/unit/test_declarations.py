@@ -161,6 +161,10 @@ class DeclarationTests(unittest.TestCase):
         self.assertNotIn("dhcp-boot", dhcp_config(lab))
 
     def test_static_ipv4_rejects_conflicting_or_unsupported_configuration(self):
+        data = declaration("LAB-01")
+        data["machines"]["C1"]["httpBootIpv4"] = "static"
+        with self.assertRaisesRegex(ValueError, r"machines\.C1\.httpBootIpv4"):
+            resolve(bind(Lab, data))
         bad_addresses = ["192.0.2.1/24", "192.0.2.101/24", "192.0.2.255/24",
                          "192.0.3.13/24", "192.0.2.13/25"]
         for address in bad_addresses:

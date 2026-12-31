@@ -158,6 +158,7 @@ class Machine:
     bootOrder: list[BootMode]
     disk: ResourceName | None
     httpBootUrl: str | None = None
+    httpBootIpv4: Literal["dhcp", "static"] = "dhcp"
     smbios: Smbios | None = None
     platform: PlatformOverrides | None = None
 

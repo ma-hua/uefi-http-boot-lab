@@ -21,6 +21,27 @@ IP6_GUID = "937fe521-95ae-4d1a-8929-48bcd90ad31a"
 
 
 class FirmwareTests(unittest.TestCase):
+    def test_uri_device_path_and_nic_policy(self):
+        lab = declaration(LABS / "LAB-01/lab.yaml")[1]
+        for name, machine in lab.spec.machines.items():
+            with self.subTest(name=name):
+                values = {v.name: v.data for v in firmware.records(lab.spec.lab, machine, "uri")}
+                option = values["Boot0100"]
+                start = option.index(b"\x03\x0c\x1b\x00") + 4
+                local, remote, src, dst, protocol, static, gateway, mask = struct.unpack_from(
+                    "<4s4sHHHB4s4s", option, start)
+                self.assertEqual((remote, src, dst, protocol), (bytes(4), 0, 0, 0))
+                self.assertIn(machine.httpBootUrl.encode() + b"\0", option[start + 23:])
+                if name != "C3":
+                    self.assertEqual((local, static, gateway, mask), (bytes(4), 0, bytes(4), bytes(4)))
+                    continue
+                config = ip4config.decode(values["525400420003"])
+                self.assertEqual(config.policy, ip4config.STATIC)
+                ip, netmask = config.addresses[0]
+                self.assertEqual(str(ip), "192.0.2.13")
+                self.assertEqual((local, static, gateway, mask),
+                                 (ip.packed, 1, config.gateways[0].packed, netmask.packed))
+
     def test_static_ipv4_firmware_records_and_readback(self):
         lab = declaration(LABS / "LAB-01/lab.yaml")[1]
         c3 = lab.spec.machines["C3"]

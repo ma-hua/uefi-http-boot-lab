@@ -1,4 +1,5 @@
 """OVMF 启动项、一次性 Setup 与网卡变量检查入口。"""
+from ipaddress import IPv4Address, IPv4Interface
 from pathlib import Path
 import struct
 from uuid import UUID
@@ -29,12 +30,18 @@ def load_option(label, path):
 
 def network_option(lab, machine, mode):
     nic = machine.nic
-    # OVMF HTTP Boot 虚拟网卡使用零初始化的 IPv4 设备路径；静态配置另存网卡变量。
     path = node(2, 1, struct.pack("<II", 0x0A0341D0, 0))
     path += node(1, 1, bytes([0, nic.pciSlot]))
     mac = bytes.fromhex(nic.mac.replace(":", ""))
     path += node(3, 11, mac.ljust(32, b"\0") + b"\x01")
-    path += node(3, 12, bytes(23))
+    # 网卡静态策略不自动改变启动项。远端地址和端口仍由 URI 指定。
+    ipv4 = bytes(23)
+    if mode == "uri" and machine.httpBootIpv4 == "static":
+        config = nic.staticIpv4
+        interface = IPv4Interface(config.address)
+        ipv4 = struct.pack("<4s10xB4s4s", interface.ip.packed, 1,
+                           IPv4Address(config.gateway).packed, interface.netmask.packed)
+    path += node(3, 12, ipv4)
     # 固定 URL 写入 URI 节点。DHCP HTTP 用空 URI 节点，PXE 无 URI 节点。
     if mode != "pxe":
         uri = machine.httpBootUrl.encode("ascii") + b"\0" if mode == "uri" else b""

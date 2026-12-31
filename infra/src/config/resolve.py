@@ -285,6 +285,7 @@ def static_address(name: str, machine: Machine, net: NetworkPlan) -> IPv4Address
     config = machine.nic.staticIpv4
     require((machine.nic.ipv4 == "static") == (config is not None), f"{path} 与 ipv4 模式不匹配")
     if config is None:
+        require(machine.httpBootIpv4 != "static", f"machines.{name}.httpBootIpv4 选择 static 时需要 {path}")
         return None
     require(isinstance(machine.firmware, Ovmf) and machine.bootOrder == ["uri"],
             f"{path} 静态 IPv4 仅支持 OVMF 固定 URI 启动")
