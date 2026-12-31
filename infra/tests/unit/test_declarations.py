@@ -1,4 +1,4 @@
-"""在 labs/infra 中运行 PYTHONPATH=src python3 -B -m unittest discover -s test/unit。无需构建或 root。"""
+"""在 infra 中运行 PYTHONPATH=src python3 -B -m unittest discover -s tests/unit。无需构建或 root。"""
 from pathlib import Path
 import shutil
 from tempfile import TemporaryDirectory
@@ -14,7 +14,7 @@ from providers.service import hook, validate
 from config.resolve import disk_images, resolve
 from config.schema import Loader, bind
 
-LABS = Path(__file__).resolve().parents[3]
+LABS = Path(__file__).resolve().parents[3] / "labs"
 
 
 def declaration(name):

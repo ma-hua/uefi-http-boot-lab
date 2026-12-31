@@ -14,7 +14,7 @@ from providers.service import validate
 
 class PublishingTests(unittest.TestCase):
     def setUp(self):
-        defaults = Path(__file__).resolve().parents[3] / "defaults.yaml"
+        defaults = Path(__file__).resolve().parents[3] / "labs" / "defaults.yaml"
         common = yaml.load(defaults.read_text(), Loader=Loader)
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)

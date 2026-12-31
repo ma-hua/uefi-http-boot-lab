@@ -1,4 +1,4 @@
 #!/bin/bash
 set -euo pipefail
 cd -- "$(dirname -- "$0")"
-exec python3 -B ../infra/src/lab.py "$@"
+exec python3 -B ../../infra/src/lab.py "$@"

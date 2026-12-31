@@ -16,7 +16,7 @@ from config.model import declaration
 from providers import varstore
 from providers.varstore import GLOBAL, Variable
 
-LABS = Path(__file__).resolve().parents[3]
+LABS = Path(__file__).resolve().parents[3] / "labs"
 IP6_GUID = "937fe521-95ae-4d1a-8929-48bcd90ad31a"
 
 

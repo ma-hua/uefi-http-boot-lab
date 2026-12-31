@@ -1,4 +1,4 @@
-"""在所有实验构建后运行 python3 -B labs/infra/test/integration/test_infra.py。无需 root、网络或虚拟机。"""
+"""在所有实验构建后运行 python3 -B infra/tests/integration/test_infra.py。无需 root、网络或虚拟机。"""
 from copy import deepcopy
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
@@ -13,6 +13,7 @@ import unittest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
+LABS = ROOT / "labs"
 sys.path.insert(0, str(ROOT / "infra" / "src"))
 
 from orchestration import build
@@ -28,14 +29,14 @@ class LabTests(unittest.TestCase):
         self.addCleanup(os.chdir, Path.cwd())
 
     def open_lab(self, name):
-        os.chdir(ROOT / name)
+        os.chdir(LABS / name)
         data, lab = model.declaration()
         service.validate(lab, data)
         model.verify_sources(lab)
         return data, lab
 
     def test_all_inputs_and_images(self):
-        for path in sorted(ROOT.glob("LAB-*")):
+        for path in sorted(LABS.glob("LAB-*")):
             with self.subTest(lab=path.name):
                 cfg, lab = self.open_lab(path.name)
                 build.check(lab, readback=True)
@@ -181,7 +182,7 @@ class LabTests(unittest.TestCase):
             finally:
                 server.shutdown()
                 worker.join()
-                os.chdir(ROOT)
+                os.chdir(LABS)
 
     def test_registration(self):
         cfg, _ = self.open_lab("LAB-05")

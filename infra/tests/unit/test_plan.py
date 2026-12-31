@@ -14,7 +14,7 @@ from config.model import declaration, resolve_config
 from orchestration.plan import plan
 from orchestration.runtime import client
 
-LABS = Path(__file__).resolve().parents[3]
+LABS = Path(__file__).resolve().parents[3] / "labs"
 
 
 def preview(lab, args):

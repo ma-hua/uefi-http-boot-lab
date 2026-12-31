@@ -4,7 +4,7 @@ source_dir=${1:-/usr/share/OVMF}
 source_dir=$(realpath "$source_dir")
 cd "$(dirname "$0")"
 for lab in LAB-*/; do
-  inputs=$(PYTHONPATH=infra/src python3 -B -c '
+  inputs=$(PYTHONPATH=../infra/src python3 -B -c '
 import sys
 from pathlib import Path
 from config.model import declaration, firmware_inputs

@@ -11,7 +11,7 @@ from providers.qemu import command
 from config.schema import bind
 from config.declarations import ResourceName
 
-LABS = Path(__file__).resolve().parents[3]
+LABS = Path(__file__).resolve().parents[3] / "labs"
 
 
 class ResourceTests(unittest.TestCase):

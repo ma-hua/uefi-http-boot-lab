@@ -21,7 +21,7 @@ OUT = Path("build")
 
 def inputs(cfg: ResolvedLab):
     paths = [DEFAULTS, Path("lab.yaml"), Path("lab.sh"),
-             *Path("../infra/src").rglob("*.py"), *map(Path, binary_inputs(cfg))]
+             *Path("../../infra/src").rglob("*.py"), *map(Path, binary_inputs(cfg))]
     if cfg.spec.services:
         paths.append(Path(cfg.spec.services.http.provider))
     for folder in ("src", "config"):

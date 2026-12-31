@@ -4,4 +4,4 @@ cd -- "$(dirname -- "$0")"
 if [[ ${1:-} == maintenance ]]; then
     set -- service -- "$@"
 fi
-exec python3 -B ../infra/src/lab.py "$@"
+exec python3 -B ../../infra/src/lab.py "$@"
