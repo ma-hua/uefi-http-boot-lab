@@ -15,7 +15,6 @@ publish:
 
 machines:
   C1:
-    firmware: {setup: paused-monitor}
     memoryMiB: 1024
     nic:
       tap: tap1

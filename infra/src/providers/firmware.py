@@ -1,8 +1,7 @@
-"""OVMF 启动项、一次性 Setup 与网卡变量检查入口。"""
+"""OVMF 启动项 与网卡变量检查入口。"""
 from ipaddress import IPv4Address, IPv4Interface
 from pathlib import Path
 import struct
-from uuid import UUID
 
 if __name__ == "__main__":
     import sys
@@ -81,15 +80,6 @@ def check_dhcp_template(template, mac):
         require(ip4config.decode(var.data).policy == ip4config.DHCP, "模板静态 IPv4 与 DHCP 声明冲突")
     except ValueError as exc:
         raise ValueError(f"{template} 网卡 {mac} {exc}") from exc
-
-
-def setup(template, image):
-    # 一次性进入 OVMF UiApp，常规 BootOrder 保留。
-    volume = UUID("7cb8bdc9-f8eb-4f34-aaea-3ee4af6516a1")
-    application = UUID("462caa21-7614-4503-836e-8ab6f4662331")
-    path = node(4, 7, volume.bytes_le) + node(4, 6, application.bytes_le)
-    varstore.write(template, image, [Variable("Boot0200", load_option("UiApp", path)),
-                                      Variable("BootNext", struct.pack("<H", 0x200))])
 
 
 def inspect_ipv4(image, mac):

@@ -53,7 +53,7 @@ class PlanTests(unittest.TestCase):
         for folder, name, first, disk in cases:
             _, lab = declaration(LABS / folder / "lab.yaml")
             args = Namespace(machine=name, action="run", boot=first, disk=disk, commands=True,
-                             no_dhcp=False, setup=False, resume=False, headless=False)
+                             no_dhcp=False, headless=False)
             text = preview(lab, args)
             line = next(line for line in text.splitlines() if line.strip().startswith("qemu-system-"))
             with self.subTest(lab=folder), TemporaryDirectory() as tmp:

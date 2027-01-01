@@ -7,7 +7,7 @@ This lab investigates whether UEFI HTTP Boot requires DHCP when the boot URI is 
 <a id="paths"></a>
 ## 01 URI-based HTTP Boot on the three clients
 
-Each client has a complete boot URI pointing to `192.0.2.1`. The DHCP server assigns IP addresses only. It supplies no boot filename.
+Each client has a preconfigured boot URI. The DHCP server assigns IP addresses only. It supplies no boot filename.
 
 | Client | Adapter IPv4 mode | Adapter IPv4 address | Boot option IPv4 mode | Boot option IPv4 address | Boot URI |
 |---|---|---|---|---|---|
@@ -26,7 +26,7 @@ bash labs/LAB-01/lab.sh check
 sudo bash labs/LAB-01/lab.sh server
 ```
 
-Once the server displays `READY`, open a second terminal and start the clients one at a time. Press Ctrl+A, then X to exit each client.
+Once the server displays `READY`, open a second terminal and start the clients one at a time. In terminal mode, press **Ctrl+A**, then **x** to exit each client. In GTK mode, close the QEMU window.
 
 ```sh
 sudo bash labs/LAB-01/lab.sh C1
@@ -74,27 +74,44 @@ The [Dell PowerEdge M640 manual](https://www.dell.com/support/manuals/zh-cn/powe
 
 **UEFI HTTP Boot can work without DHCP. The driver version used in this lab requires DHCP.**
 
-## Optional exercise · Set a static IPv4 address for C1 in UEFI setup
+## Optional exercise · Configure IPv4 settings in UEFI interface
 
-In the previous steps, the scripts wrote the static addresses for C2 and C3 to firmware variables. In this exercise, use C1, which defaults to DHCP. Open the OVMF setup menu in your terminal, find the network adapter, change its IPv4 settings, and reopen the configuration screen to verify the changes. **The exercise is complete once you confirm that the static settings were saved.**
+The scripts configured static IPv4 addresses for C2 and C3. This exercise allows you to configure C1 manually through the UEFI interface and observe its HTTP Boot behavior.
 
-#### 1. Open C1’s firmware setup menu
+### 1. Enable the graphical display
 
-Continue using the server session with DHCP disabled. If you stopped the server, run `sudo bash labs/LAB-01/lab.sh server --no-dhcp` in one terminal and wait for `READY`.
+Close any running clients and press **Ctrl+C** in the server terminal. Check the [GTK prerequisites](../quickstart/QuickStart.md#graphical-display), then add this top-level section to [labs/LAB-01/lab.yaml](../../labs/LAB-01/lab.yaml):
 
-Run the following command in another terminal. The `--setup` option creates `C1-uri-manual.fd` for the current session from C1’s OVMF variable store template and boots C1 directly into setup. Any changes you save in setup go into this copy.
-
-```sh
-sudo bash labs/LAB-01/lab.sh C1 --setup
+```yaml
+platform:
+  display: gtk
 ```
 
-#### 2. Find the network adapter and change its settings
+The lab checks its configuration against the build, so rebuild after editing `lab.yaml`. Start the server with DHCP disabled and leave it running.
 
-Use the arrow keys to move, Enter to open a menu, and the spacebar to toggle a checkbox. Follow this menu path.
+```bash
+bash labs/LAB-01/lab.sh build
+bash labs/LAB-01/lab.sh check
+sudo bash labs/LAB-01/lab.sh server --no-dhcp
+```
+
+### 2. Start C1
+
+Wait for `READY`, then run the usual client command in a second terminal:
+
+```bash
+sudo bash labs/LAB-01/lab.sh C1
+```
+
+As soon as the QEMU window opens, click inside it and tap **Esc** repeatedly until the UEFI main menu appears. If HTTP Boot starts first, close the window and try the same command again.
+
+### 3. Configure a static IPv4 address
+
+Use the arrow keys and **Enter** to navigate to:
 
 **Device Manager → Network Device List → MAC:52:54:00:42:00:01 → IPv4 Network Configuration**
 
-Select **Configured**, then clear **Enable DHCP**. Enter the following values.
+Check **Configured** and make sure **Enable DHCP** is unchecked. Use **Space** to toggle a checkbox and **Enter** to edit each field.
 
 | Field | Value |
 |---|---|
@@ -103,16 +120,16 @@ Select **Configured**, then clear **Enable DHCP**. Enter the following values.
 | Local Gateway | `192.0.2.1` |
 | Local DNS Servers | Leave blank |
 
-#### 3. Save and verify the settings
+### 4. Save the settings and start HTTP Boot
 
-Select **Save Changes and Exit**. From the previous menu, reopen **IPv4 Network Configuration**. Verify that **Configured** is still checked, **Enable DHCP** is still unchecked, and the address, netmask, and gateway match the table above. Press Ctrl+A, then X to exit the client.
+Select **Save Changes and Exit**. Reopen **IPv4 Network Configuration** to verify the saved values. Keep C1 running and press **Esc** until you return to the UEFI main menu.
 
-#### Boot C1 with the saved settings
+Open **Boot Manager** and highlight **LAB-01 URI**. Check that its device path includes `http://192.0.2.1/one.efi`. The separate **UEFI HTTPv4** entry is a generic boot option. Press **Enter** on **LAB-01 URI**.
 
-Keep the server running. Each time the server starts, it creates a new session directory. The `--resume` option reads `C1-uri-manual.fd` only from the current session directory. To reuse the settings you just saved, run the following command. Running `--setup` again would recreate the copy from the template.
+### 5. Observe the boot result
 
-```sh
-sudo bash labs/LAB-01/lab.sh C1 --resume
-```
+Watch the QEMU window for `Start HTTP Boot over IPv4`. After about a minute, this version of OVMF briefly displays `Error: Server response timeout.` and returns to the Boot Manager. Check the server terminal too. There should be no HTTP request for `/one.efi`.
 
-With this version of OVMF, HTTP Boot still times out when DHCP is disabled.
+Compare the saved adapter settings with the device path shown for **LAB-01 URI**. The adapter has a static address, but the boot entry still specifies DHCP. In this test, C1 continued to send DHCP requests and timed out before fetching the boot file.
+
+Close the QEMU window to exit C1.

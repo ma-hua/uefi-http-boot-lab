@@ -3,7 +3,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import get_args
 
-from config.declarations import ComPort, Lab, Ovmf, SeaBios
+from config.declarations import ComPort, Lab, SeaBios
 from providers.firmware import serial_file
 from config.resolve import Selection
 
@@ -18,7 +18,7 @@ def bios_boot(fw: SeaBios) -> str:
     return ",".join(options)
 
 
-def command(cfg: Lab, selection: Selection, var, setup=False, headless=False):
+def command(cfg: Lab, selection: Selection, var, *, headless=False):
     """plan --commands 与真正的启动命令共用此函数。"""
     name, disk, p = selection.name, selection.disk, selection.platform
     m = cfg.machines[name]
@@ -35,15 +35,10 @@ def command(cfg: Lab, selection: Selection, var, setup=False, headless=False):
         "-smp", str(m.vcpus), "-m", str(m.memoryMiB),
         "-device", p.video, "-display", display,
     ]
-    if setup and isinstance(fw, Ovmf) and fw.setup == "paused-monitor":
-        args += ["-monitor", "stdio", "-S"]
-    else:
-        if isinstance(fw, SeaBios) and fw.serialPort is not None:
-            # QEMU 按 -serial 的出现顺序分配 COM1 至 COM4。
-            args += ["-serial", "null"] * get_args(ComPort).index(fw.serialPort)
-        args += ["-serial", p.serial]
-        if setup and isinstance(fw, Ovmf) and fw.setup == "paused-serial":
-            args += ["-S"]
+    if isinstance(fw, SeaBios) and fw.serialPort is not None:
+        # QEMU 按 -serial 的出现顺序分配 COM1 至 COM4。
+        args += ["-serial", "null"] * get_args(ComPort).index(fw.serialPort)
+    args += ["-serial", p.serial]
     if isinstance(fw, SeaBios):
         args += ["-bios", fw.image, "-boot", bios_boot(fw)]
         if fw.serialPort is not None:

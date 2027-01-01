@@ -9,7 +9,6 @@ labs/<实验名>/evidence/
     ├── defaults.yaml、lab.yaml、resolved.yaml、manifest.yaml
     ├── dhcp.conf、dhcp.log、leases
     ├── http.log、capture.log、boot.pcap
-    ├── *-manual.fd
     └── <客户机名>-<纳秒时间戳>/
         ├── launch.yaml
         ├── console.log
@@ -33,7 +32,7 @@ labs/<实验名>/evidence/
 | 会话 | `capture.log` | tcpdump 监听接口、错误和停服时的抓包与丢包统计 |
 | 客户机 | `launch.yaml` | 本次启动顺序、磁盘选择、启动选项和 QEMU 命令行 |
 | 客户机 | `console.log` | 串口输出和 QEMU 诊断信息，仅在图形窗口显示的内容不会写入 |
-| 客户机或会话 | `vars.fd`、`*-manual.fd` | OVMF 变量文件。普通启动各用一份，`--setup` 和 `--resume` 共用会话中的手动配置副本 |
+| 客户机 | `vars.fd` | 每次启动 OVMF 客户机时，从构建产物复制的独立固件变量存储文件 |
 
 ## 常用命令
 

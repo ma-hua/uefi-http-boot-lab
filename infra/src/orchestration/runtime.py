@@ -12,11 +12,10 @@ import time
 
 import yaml
 
-from providers import firmware
 from providers import network
 from providers import qemu
 from providers import service
-from config.declarations import SeaBios
+from config.declarations import Ovmf
 from config.model import DEFAULTS
 from config.resolve import ResolvedLab
 from config.schema import require
@@ -153,21 +152,13 @@ def client(lab: ResolvedLab, args):
     pid = str(state["pid"])
     run_dir = session / (name + "-" + str(time.time_ns()))
     run_dir.mkdir()
-    template = Path("build") / selected.vars_file
-    var = session / (template.stem + "-manual.fd") if args.setup or args.resume else run_dir / "vars.fd"
-    fw = cfg.machines[name].firmware
-    if isinstance(fw, SeaBios):
-        require(not (args.setup or args.resume), "SeaBIOS 不使用 OVMF 设置")
-    elif args.resume:
-        require(var.exists(), "请先在本次 server 会话中执行 --setup")
-    elif args.setup and fw.setup == "ui-app":
-        firmware.setup(template, var)
-    else:
-        shutil.copyfile(template, var)
-    if not isinstance(fw, SeaBios):
+    var = None
+    if isinstance(cfg.machines[name].firmware, Ovmf):
+        var = run_dir / "vars.fd"
+        shutil.copyfile(Path("build") / selected.vars_file, var)
         shutil.chown(var, user=host)
-    command = qemu.command(cfg, selected, var, args.setup, args.headless)
-    record = dict(machine=name, bootOrder=order, disk=disk, setup=args.setup, resume=args.resume,
+    command = qemu.command(cfg, selected, var, headless=args.headless)
+    record = dict(machine=name, bootOrder=order, disk=disk,
                   dhcp=state["dhcp"], qemu=command)
     (run_dir / "launch.yaml").write_text(yaml.safe_dump(record, sort_keys=False))
     print(cfg.lab, name, order, disk, run_dir, flush=True)

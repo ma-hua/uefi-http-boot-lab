@@ -38,7 +38,6 @@ machineDefaults:
     type: ovmf
     code: firmware/OVMF_CODE_4M.fd
     template: firmware/OVMF_VARS_4M.fd
-    setup: paused-serial
   nic:
     model: virtio-net-pci
     rom: null

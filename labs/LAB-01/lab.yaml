@@ -11,9 +11,6 @@ publish:
     grub: config/three.cfg
     modules: [sleep, "true", serial, normal, efinet, net, echo]
 
-machineDefaults:
-  firmware: {setup: ui-app}
-
 machines:
   C1:
     nic:

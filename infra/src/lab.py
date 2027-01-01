@@ -28,9 +28,6 @@ def parse_args(argv=None):
     parser.add_argument("--resolved", action="store_true", help="plan：仅输出合并后的完整 YAML，无需导入固件")
     parser.add_argument("--boot", choices=get_args(BootMode))
     parser.add_argument("--disk")
-    manual = parser.add_mutually_exclusive_group()
-    manual.add_argument("--setup", action="store_true")
-    manual.add_argument("--resume", action="store_true")
     parser.add_argument("--headless", action="store_true")
     parser.add_argument("--no-dhcp", action="store_true")
     args, extra = parser.parse_known_args(argv)
@@ -51,7 +48,7 @@ def main():
     args, extra = parse_args()
     if args.resolved:
         options = (args.commands, args.machine, args.boot, args.disk,
-                   args.setup, args.resume, args.headless, args.no_dhcp)
+                   args.headless, args.no_dhcp)
         require(args.action == "plan" and not any(options), "请单独使用 plan --resolved")
     data, cfg = declaration()
     service.validate(cfg, data)
@@ -65,13 +62,13 @@ def main():
         require(cfg.spec.services and extra, "需要已声明的 HTTP 扩展和服务命令")
     require(args.machine is None or args.machine in machines, f"未知机器 {args.machine}")
     if action == "plan":
-        require(not (args.setup or args.resume or args.headless), "固件交互和显示参数仅适用于客户端")
+        require(not args.headless, "显示参数仅适用于客户端")
         plan(cfg, args)
         return
     require(not args.commands, "--commands 用于 plan")
     require(not args.no_dhcp or action in ("server", "inside"), "--no-dhcp 用于 server")
     if action != "run":
-        require(not (args.setup or args.resume or args.headless or args.boot or args.disk), "客户端参数不适用")
+        require(not (args.headless or args.boot or args.disk), "客户端参数不适用")
     if action == "server":
         require(os.geteuid() == 0, "请使用 wsl -u root 启动")
         os.execvp("unshare", ["unshare", "-n", "python3", "-B", __file__, "inside", *sys.argv[2:]])

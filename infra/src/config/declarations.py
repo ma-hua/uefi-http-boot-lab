@@ -18,7 +18,6 @@ class Ovmf:
     type: Literal["ovmf"]
     code: RelativePath
     template: RelativePath
-    setup: Literal["ui-app", "paused-monitor", "paused-serial"]
 
 
 @dataclass(frozen=True)
