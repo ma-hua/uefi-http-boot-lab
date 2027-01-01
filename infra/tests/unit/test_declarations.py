@@ -43,9 +43,10 @@ class DeclarationTests(unittest.TestCase):
         self.assertIsNone(lab.spec.machines["C2"].disk)
         self.assertTrue(lab.spec.platform_for("C1").reboot)
         self.assertFalse(lab.spec.platform_for("C2").reboot)
-        data["machines"]["C2"]["firmware"]["setup"] = "ui-app"
-        self.assertEqual(data["machines"]["C1"]["firmware"]["setup"], "paused-monitor")
-        self.assertEqual(defaults["machineDefaults"]["firmware"]["setup"], "paused-serial")
+        original = defaults["machineDefaults"]["firmware"]["template"]
+        data["machines"]["C2"]["firmware"]["template"] = "firmware/other.fd"
+        self.assertEqual(data["machines"]["C1"]["firmware"]["template"], original)
+        self.assertEqual(defaults["machineDefaults"]["firmware"]["template"], original)
 
     def test_firmware_switch_drops_old_fields(self):
         with TemporaryDirectory() as tmp:

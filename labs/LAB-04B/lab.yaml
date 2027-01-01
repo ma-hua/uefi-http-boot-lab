@@ -15,7 +15,6 @@ publish:
               search_label, loadenv, test, chain, linux, cat, configfile, echo, halt, reboot]
 
 machineDefaults:
-  firmware: {setup: paused-monitor}
   memoryMiB: 1024
   disk: recovery
 

@@ -64,45 +64,7 @@ Check KVM access as your regular Linux user:
 test -r /dev/kvm && test -w /dev/kvm && echo "KVM access OK" || echo "KVM access denied"
 ```
 
-If KVM access is available, continue with Step 4.
-
-### Fix KVM permissions
-
-If KVM access is denied, run:
-
-```bash
-sudo groupadd -f kvm
-sudo usermod -aG kvm "$USER"
-sudo chgrp kvm /dev/kvm
-sudo chmod 660 /dev/kvm
-```
-
-Save your work in any running WSL sessions, then restart WSL from PowerShell:
-
-```powershell
-wsl --shutdown
-```
-
-Reopen Ubuntu and check KVM access again.
-
-### KVM permissions reset after restarting WSL
-
-If `/dev/kvm` permissions are reset after restarting WSL, open `/etc/wsl.conf`:
-
-```bash
-sudo nano /etc/wsl.conf
-```
-
-On Windows 11, add the following configuration:
-
-```ini
-[boot]
-command = /bin/sh -c "chgrp kvm /dev/kvm && chmod 660 /dev/kvm"
-```
-
-Preserve any existing configuration. If a boot command is already configured, incorporate these commands into it instead of replacing it.
-
-Restart WSL and verify KVM access again.
+If you see `KVM access OK`, continue with Step 4. If you see `KVM access denied`, investigate the cause in your environment before continuing.
 
 ## 4. Import OVMF firmware
 
@@ -131,6 +93,25 @@ Set `hostUser` in [labs/defaults.yaml](../../labs/defaults.yaml) to that usernam
 
 Choose a lab from the [lab manuals](../../README.md#lab-manuals) and follow its instructions to build and verify it.
 
+### Graphical display
+
+By default, clients use the terminal (`display: none`). To inspect UEFI settings, configure firmware manually, or watch a network boot in a QEMU window, use GTK.
+
+On WSL2, make sure Linux GUI apps work through WSLg. Ubuntu lists `qemu-system-gui` as a recommended package for `qemu-system-x86`. If the following command does not list `gtk`, run `sudo apt install qemu-system-gui` and check again.
+
+```bash
+qemu-system-x86_64 -display help
+```
+
+Before building, set `display` under the top-level `platform` key in the lab’s `lab.yaml`:
+
+```yaml
+platform:
+  display: gtk
+```
+
+If the lab is already running, close the clients and stop the server with **Ctrl+C** before rebuilding. Run the lab’s usual `build` and `check` commands, then start the server and clients as usual. The commands stay the same.
+
 ## 7. Run the two-machine test
 
 Open three Ubuntu terminals and navigate to the project root in each one.
@@ -155,4 +136,4 @@ sudo bash labs/LAB-04B/lab.sh C1
 sudo bash labs/LAB-04B/lab.sh C2
 ```
 
-To exit a client, press **Ctrl+A** in its terminal, release both keys, then press **x**.
+In terminal mode, press **Ctrl+A**, release both keys, then press **x** to exit a client. In GTK mode, close the client’s QEMU window.

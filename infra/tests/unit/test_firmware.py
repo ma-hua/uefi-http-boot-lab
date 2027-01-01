@@ -151,7 +151,7 @@ class FirmwareTests(unittest.TestCase):
                 baseline = data
             self.assertEqual(data, baseline)
 
-    def test_setup_preserves_same_name_different_guids(self):
+    def test_varstore_preserves_same_name_different_guids(self):
         template = LABS / "LAB-01/firmware/OVMF_VARS_4M.fd"
         if not template.is_file():
             template = Path("/usr/share/OVMF/OVMF_VARS_4M.fd")
@@ -162,12 +162,7 @@ class FirmwareTests(unittest.TestCase):
         values.append(Variable("525400420003", b"ipv6", IP6_GUID, 3))
         with TemporaryDirectory() as folder:
             initial = Path(folder) / "initial.fd"
-            setup = Path(folder) / "setup.fd"
             varstore.write(template, initial, values)
             with self.assertRaisesRegex(ValueError, "静态 IPv4 与 DHCP"):
                 firmware.check_dhcp_template(initial, lab.spec.machines["C3"].nic.mac)
-            firmware.setup(initial, setup)
-            varstore.verify(setup, values + [Variable("BootNext", b"\x00\x02")])
-            ui = varstore.read_variables(setup)["Boot0200", GLOBAL]
-            self.assertEqual(ui.attr, 7)
-            self.assertIn("UiApp".encode("utf-16le"), ui.data)
+            varstore.verify(initial, values)

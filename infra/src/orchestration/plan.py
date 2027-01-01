@@ -37,7 +37,7 @@ def plan(lab: ResolvedLab, args):
         print(f"\n{name}  {p.machine}/{p.accelerator}  CPU {p.cpu} × {m.vcpus}  {m.memoryMiB} MiB")
         print(f"  {p.video}/{p.display}  serial={p.serial}  defaultDevices={p.defaultDevices}  reboot={p.reboot}")
         if isinstance(fw, Ovmf):
-            print("  OVMF", fw.code, "＋", fw.template, "setup=" + fw.setup)
+            print("  OVMF", fw.code, "＋", fw.template)
         else:
             port = hex(fw.serialPort) if fw.serialPort is not None else "关闭"
             timeout = f" {fw.menuTimeoutMs} ms" if fw.menuTimeoutMs is not None else ""
