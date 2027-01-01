@@ -2,7 +2,7 @@
 
 探索如何通过 Deployment Manifest 集中管理产品归属和目标版本，并在设备启动时生成部署决策。
 
-[实验室](../../README.md) · [实验架构](#demo) · [清单与磁盘](#resources) · [准备](#prepare) · [启动对照](#gamma) · [扩展实验](#extra)
+[实验室](../../README.md) · [实验架构](#demo) · [清单与磁盘](#resources) · [准备](#prepare) · [启动对照](#gamma) · [扩展实验](#extra) · [查看 evidence](../common/evidence.md)
 
 <a id="demo"></a>
 ## 01　实验架构

@@ -17,7 +17,11 @@ machines:
   C1:
     firmware: {setup: paused-monitor}
     memoryMiB: 1024
-    nic: {tap: tap1, mac: "52:54:00:42:00:01"}
+    nic:
+      tap: tap1
+      mac: "52:54:00:42:00:01"
+      ipv4:
+        mode: dhcp
     bootOrder: [http]
     disk: current
 

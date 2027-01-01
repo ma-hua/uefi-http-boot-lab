@@ -10,7 +10,7 @@
 
 [启动与磁盘配置](../../labs/LAB-04B/lab.yaml) · [gamma.cfg](../../labs/LAB-04B/config/gamma.cfg) · [delta.cfg](../../labs/LAB-04B/config/delta.cfg)
 
-固件启动 URI [machines.*.httpBootUrl](../../labs/LAB-04B/lab.yaml) · 镜像与内嵌策略 [publish](../../labs/LAB-04B/lab.yaml) · 样本盘与维护标记 [storage.disks](../../labs/LAB-04B/lab.yaml)
+固件启动 URI [machines.*.httpBoot.url](../../labs/LAB-04B/lab.yaml) · 镜像与内嵌策略 [publish](../../labs/LAB-04B/lab.yaml) · 样本盘与维护标记 [storage.disks](../../labs/LAB-04B/lab.yaml)
 
 ## 实验前准备
 
@@ -22,6 +22,8 @@ bash labs/LAB-04B/lab.sh check            # 核对构建产物与实验声明
 
 <a id="start"></a>
 ## 运行本实验
+
+需要排查启动问题时，可[查看 evidence](../common/evidence.md)。
 
 ```sh
 # 启动一次，六轮共用同一服务

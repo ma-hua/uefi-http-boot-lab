@@ -8,7 +8,7 @@ import yaml
 
 from providers import firmware
 from providers import varstore
-from config.declarations import SeaBios
+from config.declarations import Ovmf, SeaBios
 from config.model import DEFAULTS, binary_inputs, digest
 from providers.network import dhcp_config
 from providers.publish import publish
@@ -52,6 +52,8 @@ def build(cfg: ResolvedLab, effective_yaml: str):
         (folder / "resolved.yaml").write_text(effective_yaml, encoding="utf-8")
         for name, machine in cfg.spec.machines.items():
             fw = machine.firmware
+            if isinstance(fw, Ovmf) and machine.nic.ipv4.mode == "dhcp":
+                firmware.check_dhcp_template(fw.template, machine.nic.mac)
             if isinstance(fw, SeaBios) and fw.serialPort is not None:
                 with (folder / firmware.serial_file(name)).open("xb") as serial:
                     serial.write(fw.serialPort.to_bytes(2, "little"))

@@ -2,6 +2,8 @@
 from contextlib import redirect_stdout
 from dataclasses import replace
 from importlib.util import find_spec
+from ipaddress import IPv4Address
+from itertools import product
 from io import StringIO
 from pathlib import Path
 import struct
@@ -12,7 +14,7 @@ from uuid import UUID
 
 from providers import firmware
 from providers import ip4config
-from config.model import declaration
+from config.model import declaration, resolve_config
 from providers import varstore
 from providers.varstore import GLOBAL, Variable
 
@@ -21,26 +23,76 @@ IP6_GUID = "937fe521-95ae-4d1a-8929-48bcd90ad31a"
 
 
 class FirmwareTests(unittest.TestCase):
-    def test_uri_device_path_and_nic_policy(self):
+    def test_lab01_ipv4_declarations_and_nic_records(self):
         lab = declaration(LABS / "LAB-01/lab.yaml")[1]
-        for name, machine in lab.spec.machines.items():
+        for name, address, uri_static in (("C1", None, False), ("C2", "192.0.2.12", False),
+                                          ("C3", "192.0.2.13", True)):
             with self.subTest(name=name):
-                values = {v.name: v.data for v in firmware.records(lab.spec.lab, machine, "uri")}
-                option = values["Boot0100"]
-                start = option.index(b"\x03\x0c\x1b\x00") + 4
-                local, remote, src, dst, protocol, static, gateway, mask = struct.unpack_from(
-                    "<4s4sHHHB4s4s", option, start)
-                self.assertEqual((remote, src, dst, protocol), (bytes(4), 0, 0, 0))
-                self.assertIn(machine.httpBootUrl.encode() + b"\0", option[start + 23:])
-                if name != "C3":
-                    self.assertEqual((local, static, gateway, mask), (bytes(4), 0, bytes(4), bytes(4)))
-                    continue
-                config = ip4config.decode(values["525400420003"])
-                self.assertEqual(config.policy, ip4config.STATIC)
-                ip, netmask = config.addresses[0]
-                self.assertEqual(str(ip), "192.0.2.13")
-                self.assertEqual((local, static, gateway, mask),
-                                 (ip.packed, 1, config.gateways[0].packed, netmask.packed))
+                machine = lab.spec.machines[name]
+                nic = machine.nic
+                self.assertEqual(machine.httpBoot.ipv4.mode, "static" if uri_static else "dhcp")
+                if uri_static:
+                    self.assertEqual(machine.httpBoot.ipv4.address, "192.0.2.23/24")
+                    self.assertNotEqual(machine.httpBoot.ipv4.address, nic.ipv4.address)
+                values = {v.key: v for v in firmware.records(lab.spec.lab, machine, "uri")}
+                key = (firmware.mac_name(nic.mac), ip4config.GUID)
+                if address is None:
+                    self.assertNotIn(key, values)
+                else:
+                    config = ip4config.decode(values[key].data)
+                    self.assertEqual(config.policy, ip4config.STATIC)
+                    self.assertEqual(config.addresses, ((IPv4Address(address), IPv4Address("255.255.255.0")),))
+                    self.assertEqual(config.gateways, (IPv4Address("192.0.2.1"),))
+
+    def test_nic_and_uri_ipv4_are_independent_across_boot_modes(self):
+        for nic_static, uri_static in product((False, True), repeat=2):
+            with self.subTest(nic=nic_static, uri=uri_static):
+                data, _ = declaration(LABS / "LAB-02/lab.yaml")
+                spec = data["machines"]["C1"]
+                spec["nic"]["mac"] = "52:54:00:ab:cd:ef"
+                if nic_static:
+                    spec["nic"].update(ipv4=dict(mode="static", address="192.0.2.21/24", gateway="192.0.2.1"))
+                if uri_static:
+                    spec["httpBoot"]["ipv4"] = dict(mode="static", address="192.0.2.42/24", gateway="192.0.2.2")
+                machine = resolve_config(data).spec.machines["C1"]
+                values = {v.key: v.data for v in firmware.records("example", machine, "pxe")}
+                key = ("525400ABCDEF", ip4config.GUID)
+                self.assertEqual(key in values, nic_static)
+                if nic_static:
+                    config = ip4config.decode(values[key])
+                    self.assertEqual(config.addresses[0][0], IPv4Address("192.0.2.21"))
+                    self.assertEqual(config.gateways, (IPv4Address("192.0.2.1"),))
+                for mode, number in (("uri", "Boot0100"), ("http", "Boot0101"), ("pxe", "Boot0102")):
+                    option = values[number, GLOBAL]
+                    start = option.index(b"\x03\x0c\x1b\x00") + 4
+                    expected = bytes(23)
+                    if mode == "uri":
+                        self.assertIn(machine.httpBoot.url.encode() + b"\0", option[start + 23:])
+                        if uri_static:
+                            expected = (IPv4Address("192.0.2.42").packed + bytes(10) + b"\x01"
+                                        + IPv4Address("192.0.2.2").packed + IPv4Address("255.255.255.0").packed)
+                    self.assertEqual(option[start:start + 23], expected, mode)
+
+    def test_dhcp_template_checks_only_matching_mac_and_ipv4_guid(self):
+        mac = "52:54:00:ab:cd:ef"
+        name = firmware.mac_name(mac)
+        variables = {(name, IP6_GUID): Variable(name, b"ipv6", IP6_GUID),
+                     ("OTHER", ip4config.GUID): Variable("OTHER", b"other", ip4config.GUID)}
+        with patch("providers.varstore.read_variables", return_value=variables):
+            firmware.check_dhcp_template("template.fd", mac)
+            var = Variable(name, b"invalid", ip4config.GUID, ip4config.ATTR)
+            variables[var.key] = var
+            with self.assertRaisesRegex(ValueError, "template.fd.*校验失败"):
+                firmware.check_dhcp_template("template.fd", mac)
+            nic = declaration(LABS / "LAB-01/lab.yaml")[1].spec.machines["C2"].nic
+            variables[var.key] = replace(var, data=ip4config.encode_static(nic.ipv4))
+            with self.assertRaisesRegex(ValueError, "静态 IPv4 与 DHCP"):
+                firmware.check_dhcp_template("template.fd", mac)
+            with patch("providers.ip4config.decode", return_value=ip4config.Config(ip4config.DHCP, (), ())):
+                firmware.check_dhcp_template("template.fd", mac)
+            variables[var.key] = replace(var, attr=7)
+            with self.assertRaisesRegex(ValueError, "属性"):
+                firmware.check_dhcp_template("template.fd", mac)
 
     def test_static_ipv4_firmware_records_and_readback(self):
         lab = declaration(LABS / "LAB-01/lab.yaml")[1]
@@ -112,6 +164,8 @@ class FirmwareTests(unittest.TestCase):
             initial = Path(folder) / "initial.fd"
             setup = Path(folder) / "setup.fd"
             varstore.write(template, initial, values)
+            with self.assertRaisesRegex(ValueError, "静态 IPv4 与 DHCP"):
+                firmware.check_dhcp_template(initial, lab.spec.machines["C3"].nic.mac)
             firmware.setup(initial, setup)
             varstore.verify(setup, values + [Variable("BootNext", b"\x00\x02")])
             ui = varstore.read_variables(setup)["Boot0200", GLOBAL]

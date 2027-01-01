@@ -31,13 +31,24 @@ machineDefaults:
   memoryMiB: 1024
 machines:
   C1:
-    nic: {tap: tap1, mac: "52:54:00:42:00:01"}
+    nic:
+      tap: tap1
+      mac: "52:54:00:42:00:01"
+      ipv4:
+        mode: dhcp
     bootOrder: [uri]
-    httpBootUrl: http://192.0.2.1/preboot.efi
+    httpBoot:
+      url: http://192.0.2.1/preboot.efi
+      ipv4:
+        mode: dhcp
     smbios: {manufacturer: Lab, product: Workstation, serial: GAMMA-001, uuid: 61230000-1234-4123-8123-000000000001}
     disk: gamma-uninstalled
   C2:
-    nic: {tap: tap2, mac: "52:54:00:42:00:02"}
+    nic:
+      tap: tap2
+      mac: "52:54:00:42:00:02"
+      ipv4:
+        mode: dhcp
     bootOrder: [pxe]
     smbios: {manufacturer: Lab, product: Workstation, serial: DELTA-002, uuid: 61230000-1234-4123-8123-000000000002}
     disk: delta-v3

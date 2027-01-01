@@ -1,6 +1,6 @@
 # LAB-03 · EFI 检查设备身份
 
-在 Ubuntu 的仓库根目录运行命令。先按[快速开始](../quickstart/QuickStart.md)准备固件并设置 hostUser。构建后才能打开生成文件。
+在 Ubuntu 的仓库根目录运行命令。先按[快速开始](../quickstart/QuickStart.md)准备固件并设置 hostUser。构建后才能打开生成文件。需要排查启动问题时，可[查看 evidence](../common/evidence.md)。
 
 当服务器给 Delta 下发 Gamma 的 EFI 程序，程序能否识别错配并停止？
 

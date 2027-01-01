@@ -1,5 +1,5 @@
 # 各实验共享的环境。实验和单台机器只声明差异。
-hostUser: mahua
+hostUser: iven
 platform:
   machine: q35
   accelerator: kvm
@@ -44,4 +44,3 @@ machineDefaults:
     rom: null
     disableLegacy: null
     pciSlot: 5
-    ipv4: dhcp

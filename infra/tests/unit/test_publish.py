@@ -33,8 +33,8 @@ class PublishingTests(unittest.TestCase):
         self.data = expand(common, {
             "lab": "example",
             "network": {"dhcp": {"bootFiles": {}}},
-            "machines": {"C1": {"nic": {"tap": "tap1", "mac": "52:54:00:00:00:01"},
-                                "bootOrder": ["uri"], "httpBootUrl": "http://192.0.2.1/boot"}},
+            "machines": {"C1": {"nic": {"tap": "tap1", "mac": "52:54:00:00:00:01", "ipv4": {"mode": "dhcp"}},
+                                "bootOrder": ["uri"], "httpBoot": {"url": "http://192.0.2.1/boot", "ipv4": {"mode": "dhcp"}}}},
             "publish": {"boot": {"prebuiltEfi": "optional/loader.efi"},
                         "next": {"ipxe": str(self.script)},
                         "data.efi": {"file": "optional/data.bin"}},
@@ -58,11 +58,11 @@ class PublishingTests(unittest.TestCase):
 
     def test_file_suffix_never_grants_boot_capability(self):
         machine = self.data["machines"]["C1"]
-        machine["httpBootUrl"] += ".efi"
+        machine["httpBoot"]["url"] += ".efi"
         self.data["publish"]["boot.efi"] = {"file": "optional/loader.efi"}
         with self.assertRaisesRegex(ValueError, "EFI"):
             resolve_config(self.data)
-        del machine["httpBootUrl"]
+        del machine["httpBoot"]
         machine["bootOrder"] = ["pxe"]
         for rule in ({"bootRules": {"pxe": "boot.efi"}}, {"bootFiles": {"C1": {"pxe": "boot.efi"}}}):
             dhcp = self.data["network"]["dhcp"]

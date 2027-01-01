@@ -34,9 +34,16 @@ publish:
 
 machines:
   C1:
-    nic: {tap: tap1, mac: "52:54:00:42:00:01"}
+    nic:
+      tap: tap1
+      mac: "52:54:00:42:00:01"
+      ipv4:
+        mode: dhcp
     bootOrder: [uri]
-    httpBootUrl: http://192.0.2.1/one.efi
+    httpBoot:
+      url: http://192.0.2.1/one.efi
+      ipv4:
+        mode: dhcp
   C2:
     firmware:
       type: seabios
@@ -47,11 +54,17 @@ machines:
     nic:
       tap: tap2
       mac: "52:54:00:42:00:02"
+      ipv4:
+        mode: dhcp
       rom: firmware/pxe-virtio.rom
       disableLegacy: true
     bootOrder: [ipxe]
     smbios: {manufacturer: Lab, product: Gamma, serial: GAMMA-002, uuid: 51230000-1234-4123-8123-000000000002}
   C3:
-    nic: {tap: tap3, mac: "52:54:00:42:00:03"}
+    nic:
+      tap: tap3
+      mac: "52:54:00:42:00:03"
+      ipv4:
+        mode: dhcp
     bootOrder: [pxe]
     smbios: {manufacturer: Lab, product: Delta, serial: DELTA-003, uuid: 51230000-1234-4123-8123-000000000003}

@@ -1,6 +1,6 @@
 # LAB-04 · GRUB 如何根据本地安装状态决定启动路径？
 
-在 Ubuntu 的仓库根目录运行命令。先按[快速开始](../quickstart/QuickStart.md)准备固件并设置 hostUser。构建后才能打开生成文件。
+在 Ubuntu 的仓库根目录运行命令。先按[快速开始](../quickstart/QuickStart.md)准备固件并设置 hostUser。构建后才能打开生成文件。需要排查启动问题时，可[查看 evidence](../common/evidence.md)。
 
 同一台 C1、同一份 GRUB，只改变磁盘或服务器目标版本，观察判断结果。
 

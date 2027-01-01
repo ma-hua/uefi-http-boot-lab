@@ -24,6 +24,14 @@ def preview(lab, args):
 
 
 class PlanTests(unittest.TestCase):
+    def test_plan_separates_nic_and_uri_addresses(self):
+        data, _ = declaration(LABS / "LAB-01/lab.yaml")
+        data["machines"]["C2"]["httpBoot"]["ipv4"] = dict(mode="static", address="192.0.2.42/24", gateway="192.0.2.2")
+        args = Namespace(machine="C2", boot=None, disk=None, commands=False, no_dhcp=False)
+        text = preview(resolve_config(data), args)
+        self.assertIn("网卡静态 IPv4 192.0.2.12/24  网关 192.0.2.1", text)
+        self.assertIn("IPv4 设备路径: static 192.0.2.42/24  网关 192.0.2.2", text)
+
     def test_network_rules_do_not_predict_a_second_boot(self):
         data, _ = declaration(LABS / "LAB-05/lab.yaml")
         data["network"]["dhcp"]["bootRules"]["pxe"] = "one.efi"

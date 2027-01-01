@@ -14,6 +14,9 @@ from config.schema import require
 from providers import ip4config, varstore
 from providers.varstore import Variable
 
+# IPv4 Device Path 的负载，不含四字节节点头。
+IPV4_PAYLOAD = struct.Struct("<4s4sHHHB4s4s")
+
 
 def serial_file(name: str) -> Path:
     return Path("vars") / f"{name}-sercon.bin"
@@ -34,17 +37,20 @@ def network_option(lab, machine, mode):
     path += node(1, 1, bytes([0, nic.pciSlot]))
     mac = bytes.fromhex(nic.mac.replace(":", ""))
     path += node(3, 11, mac.ljust(32, b"\0") + b"\x01")
-    # 网卡静态策略不自动改变启动项。远端地址和端口仍由 URI 指定。
-    ipv4 = bytes(23)
-    if mode == "uri" and machine.httpBootIpv4 == "static":
-        config = nic.staticIpv4
+    ipv4 = bytes(IPV4_PAYLOAD.size)
+    if mode == "uri" and machine.httpBoot.ipv4.mode == "static":
+        config = machine.httpBoot.ipv4
         interface = IPv4Interface(config.address)
-        ipv4 = struct.pack("<4s10xB4s4s", interface.ip.packed, 1,
-                           IPv4Address(config.gateway).packed, interface.netmask.packed)
+        ipv4 = IPV4_PAYLOAD.pack(
+            interface.ip.packed, bytes(4),  # LocalIpAddress, RemoteIpAddress（目标由 URI 指定）
+            0, 0, 0,                       # LocalPort, RemotePort, Protocol
+            1,                             # StaticIPAddress
+            IPv4Address(config.gateway).packed, interface.netmask.packed,
+        )
     path += node(3, 12, ipv4)
     # 固定 URL 写入 URI 节点。DHCP HTTP 用空 URI 节点，PXE 无 URI 节点。
     if mode != "pxe":
-        uri = machine.httpBootUrl.encode("ascii") + b"\0" if mode == "uri" else b""
+        uri = machine.httpBoot.url.encode("ascii") + b"\0" if mode == "uri" else b""
         path += node(3, 24, uri)
     return load_option(lab + " " + mode.upper(), path)
 
@@ -55,14 +61,26 @@ def records(lab: str, machine: Machine, first: BootMode) -> list[Variable]:
                  for mode, idx in ids.items()]
     order = b"".join(struct.pack("<H", ids[m]) for m in boot_order(machine, first))
     variables.append(Variable("BootOrder", order))
-    if machine.nic.staticIpv4:
-        data = ip4config.encode_static(machine.nic.staticIpv4)
+    if machine.nic.ipv4.mode == "static":
+        data = ip4config.encode_static(machine.nic.ipv4)
         variables.append(Variable(mac_name(machine.nic.mac), data, ip4config.GUID, ip4config.ATTR))
     return variables
 
 
 def mac_name(mac):
     return mac.replace(":", "").upper()
+
+
+def check_dhcp_template(template, mac):
+    # DHCP 使用 OVMF 默认策略。模板若已有同一网卡的配置，不能默默继承静态策略。
+    var = varstore.read_variables(template).get((mac_name(mac), ip4config.GUID))
+    if var is None:
+        return
+    try:
+        require(var.attr == ip4config.ATTR, "IPv4 配置变量属性不符")
+        require(ip4config.decode(var.data).policy == ip4config.DHCP, "模板静态 IPv4 与 DHCP 声明冲突")
+    except ValueError as exc:
+        raise ValueError(f"{template} 网卡 {mac} {exc}") from exc
 
 
 def setup(template, image):

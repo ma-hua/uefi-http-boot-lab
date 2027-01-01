@@ -4,7 +4,7 @@
 
 **`BootOrder` 决定先试哪个入口，固件配置或 DHCP 决定加载哪个文件。**
 
-[实验首页](../../README.md) · [实验架构](#architecture) · [准备](#start) · [C1：改变首选项](#results) · [C2：验证回退](#fallback)
+[实验首页](../../README.md) · [实验架构](#architecture) · [准备](#start) · [C1：改变首选项](#results) · [C2：验证回退](#fallback) · [查看 evidence](../common/evidence.md)
 
 <a id="architecture"></a>
 ## 01　实验架构
@@ -33,7 +33,7 @@ sudo bash labs/LAB-02/lab.sh server
 <a id="results"></a>
 ## 03　C1：改顺序，看固件先试哪一项
 
-[lab.yaml](../../labs/LAB-02/lab.yaml) 中，`bootOrder` 设置 C1 的启动顺序，`httpBootUrl` 指定固件 URI，`bootFiles` 指定 DHCP 为 HTTP 和 PXE 返回的文件。
+[lab.yaml](../../labs/LAB-02/lab.yaml) 中，`bootOrder` 设置 C1 的启动顺序，`httpBoot.url` 指定固件 URI，`bootFiles` 指定 DHCP 为 HTTP 和 PXE 返回的文件。
 
 ```yaml
 network:
@@ -44,7 +44,10 @@ network:
 machines:
   C1:
     bootOrder: [uri, http, pxe]
-    httpBootUrl: http://192.0.2.1/one.efi
+    httpBoot:
+      url: http://192.0.2.1/one.efi
+      ipv4:
+        mode: dhcp
 ```
 
 逐次启动 C1。`--boot` 仅将指定项移到本次启动的首位，其余项保持相对顺序，DHCP 配置不变。

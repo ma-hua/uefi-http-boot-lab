@@ -42,9 +42,9 @@ def plan(lab: ResolvedLab, args):
             port = hex(fw.serialPort) if fw.serialPort is not None else "关闭"
             timeout = f" {fw.menuTimeoutMs} ms" if fw.menuTimeoutMs is not None else ""
             print(f"  SeaBIOS {fw.image}  {' → '.join(fw.bootDevices)}  menu={fw.menu}{timeout}  sercon={port}")
-        print(f"  {nic.model}  PCI {nic.pciSlot}  {nic.mac}  {nic.ipv4}  {nic.tap} → {net.bridge}")
-        if nic.staticIpv4:
-            print(f"  网卡 Enable DHCP: 关闭  静态 IPv4 {nic.staticIpv4.address}  网关 {nic.staticIpv4.gateway}")
+        print(f"  {nic.model}  PCI {nic.pciSlot}  {nic.mac}  {nic.ipv4.mode}  {nic.tap} → {net.bridge}")
+        if nic.ipv4.mode == "static":
+            print(f"  网卡静态 IPv4 {nic.ipv4.address}  网关 {nic.ipv4.gateway}")
         legacy = "default" if nic.disableLegacy is None else nic.disableLegacy
         print(f"  ROM={nic.rom or '禁用'}  disableLegacy={legacy}")
         if m.smbios:
@@ -53,7 +53,9 @@ def plan(lab: ResolvedLab, args):
             entry = lab.entries[name][mode]
             origin = "固件 URL" if mode == "uri" else "DHCP " + mode.upper()
             if mode == "uri":
-                origin += f"（IPv4 设备路径: {m.httpBootIpv4}）"
+                config = m.httpBoot.ipv4
+                ipv4 = f"static {config.address}  网关 {config.gateway}" if config.mode == "static" else "dhcp"
+                origin += f"（IPv4 设备路径: {ipv4}）"
             if mode != "uri" and not enabled:
                 origin += "（未启用）"
             label = "SeaBIOS ROM" if entry.number is None else f"Boot{entry.number:04X}"

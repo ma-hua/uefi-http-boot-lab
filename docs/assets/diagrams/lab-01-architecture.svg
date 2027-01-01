@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1900" height="892" viewBox="0 44 1900 892" font-family="DejaVu Sans">
+<rect x="2" y="46" width="1896" height="888" rx="23" fill="white" stroke="#a9cec4" stroke-width="3"/>
+<text x="52" y="110" font-size="25" font-weight="400" fill="#51727e" text-anchor="start">URI-based HTTP Boot with independent firmware configuration attempts</text>
+<rect x="47" y="148" width="1806" height="248" rx="20" fill="#f4f9f8" stroke="#a9cec4" stroke-width="2.5"/>
+<text x="77" y="191" font-size="33" font-weight="700" fill="#103441" text-anchor="start">Boot server · 192.0.2.1</text>
+<g stroke-dasharray="9 6">
+<rect x="80" y="216" width="844" height="142" rx="13" fill="#e9f4fa" stroke="#6297aa" stroke-width="2.5"/>
+</g>
+<rect x="950" y="216" width="870" height="142" rx="13" fill="#e2f3ef" stroke="#a9cec4" stroke-width="2.5"/>
+<text x="105" y="260" font-size="30" font-weight="700" fill="#103441" text-anchor="start">DHCP · UDP 67</text>
+<text x="105" y="304" font-size="27" font-weight="400" fill="#103441" text-anchor="start">Address allocation only · bootFiles: {}</text>
+<text x="105" y="335" font-size="20" font-weight="400" fill="#51727e" text-anchor="start">Run enabled or disabled</text>
+<text x="975" y="260" font-size="30" font-weight="700" fill="#006d65" text-anchor="start">HTTP · TCP 80</text>
+<text x="975" y="304" font-size="27" font-weight="700" fill="#006d65" text-anchor="start">/one.efi   /two.efi   /three.efi</text>
+<text x="975" y="335" font-size="20" font-weight="400" fill="#51727e" text-anchor="start">Same HTTP service in both test rounds</text>
+<path d="M520 396V419 M1386 396V419 M331 466V419H1569V466 M950 453V466" fill="none" stroke="#006d65" stroke-width="3"/>
+<rect x="647" y="395" width="606" height="58" rx="29" fill="white" stroke="#a9cec4" stroke-width="2.5"/>
+<text x="950" y="433" font-size="25" font-weight="700" fill="#103441" text-anchor="middle">Isolated lab network · 192.0.2.0/24</text>
+<path d="M321 465h20l-10 19Z" fill="#006d65"/>
+<rect x="47" y="487" width="568" height="402" rx="20" fill="#f6faf9" stroke="#a9cec4" stroke-width="2.5"/>
+<rect x="60" y="500" width="542" height="70" rx="12" fill="#103441" stroke="none" stroke-width="2"/>
+<text x="331" y="544" font-size="29" font-weight="700" fill="white" text-anchor="middle">C1 · Baseline</text>
+<text x="75" y="609" font-size="22" font-weight="700" fill="#51727e" text-anchor="start">NIC IPv4 configuration</text>
+<rect x="72" y="621" width="518" height="49" rx="8" fill="white" stroke="#a9cec4" stroke-width="2"/>
+<text x="89" y="653" font-size="26" font-weight="700" fill="#103441" text-anchor="start">DHCP</text>
+<text x="75" y="707" font-size="22" font-weight="700" fill="#51727e" text-anchor="start">Boot0100 · IPv4 Device Path</text>
+<rect x="72" y="719" width="518" height="49" rx="8" fill="white" stroke="#a9cec4" stroke-width="2"/>
+<text x="89" y="751" font-size="26" font-weight="700" fill="#103441" text-anchor="start">DHCP</text>
+<text x="75" y="806" font-size="22" font-weight="700" fill="#51727e" text-anchor="start">Preconfigured boot URI</text>
+<text x="75" y="845" font-size="27" font-weight="700" fill="#006d65" text-anchor="start">http://192.0.2.1/one.efi</text>
+<path d="M940 465h20l-10 19Z" fill="#006d65"/>
+<rect x="666" y="487" width="568" height="402" rx="20" fill="#f6faf9" stroke="#a9cec4" stroke-width="2.5"/>
+<rect x="679" y="500" width="542" height="70" rx="12" fill="#103441" stroke="none" stroke-width="2"/>
+<text x="950" y="544" font-size="29" font-weight="700" fill="white" text-anchor="middle">C2 · NIC static IPv4</text>
+<text x="694" y="609" font-size="22" font-weight="700" fill="#51727e" text-anchor="start">NIC IPv4 configuration</text>
+<rect x="691" y="621" width="518" height="49" rx="8" fill="#e2f3ef" stroke="#a9cec4" stroke-width="2"/>
+<text x="708" y="653" font-size="26" font-weight="700" fill="#006d65" text-anchor="start">Static · 192.0.2.12/24</text>
+<text x="694" y="707" font-size="22" font-weight="700" fill="#51727e" text-anchor="start">Boot0100 · IPv4 Device Path</text>
+<rect x="691" y="719" width="518" height="49" rx="8" fill="white" stroke="#a9cec4" stroke-width="2"/>
+<text x="708" y="751" font-size="26" font-weight="700" fill="#103441" text-anchor="start">DHCP</text>
+<text x="694" y="806" font-size="22" font-weight="700" fill="#51727e" text-anchor="start">Preconfigured boot URI</text>
+<text x="694" y="845" font-size="27" font-weight="700" fill="#006d65" text-anchor="start">http://192.0.2.1/two.efi</text>
+<path d="M1559 465h20l-10 19Z" fill="#006d65"/>
+<rect x="1285" y="487" width="568" height="402" rx="20" fill="#f6faf9" stroke="#a9cec4" stroke-width="2.5"/>
+<rect x="1298" y="500" width="542" height="70" rx="12" fill="#103441" stroke="none" stroke-width="2"/>
+<text x="1569" y="544" font-size="29" font-weight="700" fill="white" text-anchor="middle">C3 · Boot option static IPv4</text>
+<text x="1313" y="609" font-size="22" font-weight="700" fill="#51727e" text-anchor="start">NIC IPv4 configuration</text>
+<rect x="1310" y="621" width="518" height="49" rx="8" fill="#e2f3ef" stroke="#a9cec4" stroke-width="2"/>
+<text x="1327" y="653" font-size="26" font-weight="700" fill="#006d65" text-anchor="start">Static · 192.0.2.13/24</text>
+<text x="1313" y="707" font-size="22" font-weight="700" fill="#51727e" text-anchor="start">Boot0100 · IPv4 Device Path</text>
+<rect x="1310" y="719" width="518" height="49" rx="8" fill="#e2f3ef" stroke="#a9cec4" stroke-width="2"/>
+<text x="1327" y="751" font-size="26" font-weight="700" fill="#006d65" text-anchor="start">Static · 192.0.2.23/24</text>
+<text x="1313" y="806" font-size="22" font-weight="700" fill="#51727e" text-anchor="start">Preconfigured boot URI</text>
+<text x="1313" y="845" font-size="27" font-weight="700" fill="#006d65" text-anchor="start">http://192.0.2.1/three.efi</text>
+</svg>

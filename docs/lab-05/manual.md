@@ -132,13 +132,10 @@ C2/C3  → GET /entry.ipxe
 ## 04　重新启动、在线改派、清空会话
 
 1. 退出 C2、C3，保持 S 运行，用上面的命令重新启动两台。仍应执行各自角色，但这一次 lookup 后不再请求 default.ipxe 或 register。C3 每次仍需 TFTP 加载 iPXE。
-2. 退出两台，保持 S 运行。在空闲终端执行下列命令。`maintenance` 只是 HTTP 客户端：它进入 S 的隔离网络，向同一个服务发送一次 POST 后退出。无需再启动管理服务。记录切换前后的 dhcpPid 和 session，确认进程仍在。
+2. 退出两台，保持 S 运行。在空闲终端执行下列命令。`maintenance` 只是 HTTP 客户端：它进入 S 的隔离网络，向同一个服务发送一次 POST 后退出。无需再启动管理服务。切换前后可[查看 evidence](../common/evidence.md)，核对会话和 DHCP 进程是否保持不变。
 
 ```sh
-cat labs/LAB-05/evidence/latest.json
 sudo bash labs/LAB-05/lab.sh maintenance --mac 52:54:00:42:00:02
-cat labs/LAB-05/evidence/latest.json
-ps -p "$(python3 -c 'import json; print(json.load(open("labs/LAB-05/evidence/latest.json"))["dhcpPid"])')" -o pid,etime,comm
 ```
 
 在 S 的 http.log 中确认 `POST /maintenance/52:54:00:42:00:02` 返回 204。服务只接受来源为自身地址的改派请求，其他来源返回 403；MAC 格式错误返回 400，尚未登记返回 404。来源地址检查仅用于本隔离实验，不是生产环境的管理员认证。

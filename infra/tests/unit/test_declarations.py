@@ -160,25 +160,59 @@ class DeclarationTests(unittest.TestCase):
         self.assertFalse(lab.network.requires_tftp)
         self.assertNotIn("dhcp-boot", dhcp_config(lab))
 
+    def test_ipv4_requires_explicit_mode_and_matching_parameters(self):
+        for owner in ("nic", "httpBoot"):
+            for invalid in (None, {}, {"mode": "static"}, {"mode": "static", "address": "192.0.2.21/24"},
+                            {"mode": "dhcp", "address": "192.0.2.21/24", "gateway": "192.0.2.1"}):
+                data = declaration("LAB-01")
+                target = data["machines"]["C1"][owner]
+                if invalid is None:
+                    del target["ipv4"]
+                else:
+                    target["ipv4"] = invalid
+                with self.subTest(owner=owner, invalid=invalid), self.assertRaisesRegex(ValueError, owner):
+                    resolve_config(data)
+
+    def test_uri_static_ipv4_requires_uri_and_valid_network_parameters(self):
+        data = declaration("LAB-05")
+        data["machines"]["C3"]["httpBoot"] = data["machines"]["C1"]["httpBoot"]
+        with self.assertRaisesRegex(ValueError, r"machines\.C3\.httpBoot.*uri"):
+            resolve_config(data)
+        for key, value in (("address", "192.0.2.12/24"), ("address", "192.0.2.150/24"),
+                           ("gateway", "192.0.3.1")):
+            data = declaration("LAB-01")
+            config = dict(mode="static", address="192.0.2.22/24", gateway="192.0.2.1")
+            config[key] = value
+            data["machines"]["C1"]["httpBoot"]["ipv4"] = config
+            with self.subTest(value=value), self.assertRaisesRegex(
+                    ValueError, rf"machines\.C1\.httpBoot\.ipv4\.{key}"):
+                resolve_config(data)
+
+    def test_static_nic_requires_ovmf_but_not_uri(self):
+        data = declaration("LAB-05")
+        data["machines"]["C3"]["nic"].update(
+            ipv4=dict(mode="static", address="192.0.2.23/24", gateway="192.0.2.1"))
+        resolve_config(data)
+        data["machines"]["C2"]["nic"].update(
+            ipv4=dict(mode="static", address="192.0.2.22/24", gateway="192.0.2.1"))
+        with self.assertRaisesRegex(ValueError, r"machines\.C2\.nic\.ipv4.*OVMF"):
+            resolve_config(data)
+
     def test_static_ipv4_rejects_conflicting_or_unsupported_configuration(self):
-        data = declaration("LAB-01")
-        data["machines"]["C1"]["httpBootIpv4"] = "static"
-        with self.assertRaisesRegex(ValueError, r"machines\.C1\.httpBootIpv4"):
-            resolve(bind(Lab, data))
         bad_addresses = ["192.0.2.1/24", "192.0.2.101/24", "192.0.2.255/24",
                          "192.0.3.13/24", "192.0.2.13/25"]
         for address in bad_addresses:
             with self.subTest(address=address), self.assertRaises(ValueError):
                 data = declaration("LAB-01")
-                data["machines"]["C3"]["nic"]["staticIpv4"]["address"] = address
+                data["machines"]["C3"]["nic"]["ipv4"]["address"] = address
                 resolve(bind(Lab, data))
         data = declaration("LAB-01")
-        data["machines"]["C3"]["nic"]["staticIpv4"]["gateway"] = "192.0.3.1"
+        data["machines"]["C3"]["nic"]["ipv4"]["gateway"] = "192.0.3.1"
         with self.assertRaisesRegex(ValueError, "网关"):
             resolve(bind(Lab, data))
         data = declaration("LAB-01")
-        data["machines"]["C3"]["nic"]["ipv4"] = "dhcp"
-        with self.assertRaisesRegex(ValueError, "不匹配"):
+        data["machines"]["C3"]["nic"]["ipv4"]["mode"] = "dhcp"
+        with self.assertRaisesRegex(ValueError, r"nic\.ipv4\.mode"):
             resolve(bind(Lab, data))
         data = declaration("LAB-01")
         data["machines"]["C2"]["nic"].update(data["machines"]["C3"]["nic"])
@@ -190,9 +224,9 @@ class DeclarationTests(unittest.TestCase):
         for key, value in (("address", "invalid"), ("gateway", "invalid"),
                            ("gateway", "192.0.2.13"), ("address", "192.0.2.150/24")):
             data = declaration("LAB-01")
-            data["machines"]["C3"]["nic"]["staticIpv4"][key] = value
+            data["machines"]["C3"]["nic"]["ipv4"][key] = value
             with self.subTest(field=key, value=value), self.assertRaisesRegex(
-                    ValueError, rf"machines\.C3\.nic\.staticIpv4\.{key}"):
+                    ValueError, rf"machines\.C3\.nic\.ipv4\.{key}"):
                 resolve(bind(Lab, data))
 
     def test_reject_non_bootable_reference(self):
@@ -204,7 +238,7 @@ class DeclarationTests(unittest.TestCase):
     def test_capability_dispatch(self):
         data = declaration("LAB-05")
         data["network"]["httpPort"] = 8080
-        data["machines"]["C1"]["httpBootUrl"] = "http://192.0.2.1:8080/one.efi"
+        data["machines"]["C1"]["httpBoot"]["url"] = "http://192.0.2.1:8080/one.efi"
         lab = resolve(bind(Lab, data))
         self.assertTrue(lab.network.requires_tftp)
         self.assertIsNone(lab.entries["C2"]["ipxe"].number)

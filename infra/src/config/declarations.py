@@ -110,9 +110,24 @@ class Network:
 
 
 @dataclass(frozen=True)
+class DhcpIpv4:
+    mode: Literal["dhcp"]
+
+
+@dataclass(frozen=True)
 class StaticIpv4:
+    mode: Literal["static"]
     address: str
     gateway: str
+
+
+Ipv4Config = DhcpIpv4 | StaticIpv4
+
+
+@dataclass(frozen=True)
+class HttpBoot:
+    url: str
+    ipv4: Ipv4Config
 
 
 @dataclass(frozen=True)
@@ -121,10 +136,9 @@ class Nic:
     tap: DeviceName
     mac: Annotated[str, r"([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}"]
     pciSlot: Annotated[int, range(1, 31)]
-    ipv4: Literal["dhcp", "static"]
+    ipv4: Ipv4Config
     rom: RelativePath | None
     disableLegacy: bool | None
-    staticIpv4: StaticIpv4 | None = None
 
 
 SmbiosText = Annotated[str, r"[A-Za-z0-9_. -]+"]
@@ -157,8 +171,7 @@ class Machine:
     nic: Nic
     bootOrder: list[BootMode]
     disk: ResourceName | None
-    httpBootUrl: str | None = None
-    httpBootIpv4: Literal["dhcp", "static"] = "dhcp"
+    httpBoot: HttpBoot | None = None
     smbios: Smbios | None = None
     platform: PlatformOverrides | None = None
 

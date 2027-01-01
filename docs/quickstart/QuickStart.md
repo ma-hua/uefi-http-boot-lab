@@ -1,16 +1,19 @@
+
 # Quick Start · Local Development Environment
 
-Set up a consistent test environment on Windows with WSL2 and Ubuntu 22.04.
+Set up a local test environment on Windows with WSL2. Ubuntu 22.04 is the tested environment.
 
 ## 1. Install WSL2 and Ubuntu
 
-Open **PowerShell as Administrator** and run:
+If you already have Ubuntu running on WSL2, skip the installation and continue with Step 2.
+
+Otherwise, open **PowerShell as Administrator** and run:
 
 ```powershell
 wsl --install -d Ubuntu-22.04
 ```
 
-Restart your computer if prompted. Open Ubuntu, create your Linux user account, then run the following command in PowerShell to verify that Ubuntu uses WSL2:
+Restart your computer if prompted. Open Ubuntu, create your Linux user account, then run the following command in PowerShell:
 
 ```powershell
 wsl --list --verbose
@@ -51,14 +54,55 @@ Check the system architecture and required devices:
 ```bash
 uname -m
 ls -l /dev/kvm /dev/net/tun
-getent group kvm
 ```
 
-The architecture should be `x86_64`, and both device files must exist. If your account lacks KVM access and the `kvm` group exists, run the following command to join the group, then log out of Ubuntu and back in:
+The architecture should be `x86_64`, and both device files must exist.
+
+Check KVM access as your regular Linux user:
 
 ```bash
-sudo usermod -aG kvm "$USER"
+test -r /dev/kvm && test -w /dev/kvm && echo "KVM access OK" || echo "KVM access denied"
 ```
+
+If KVM access is available, continue with Step 4.
+
+### Fix KVM permissions
+
+If KVM access is denied, run:
+
+```bash
+sudo groupadd -f kvm
+sudo usermod -aG kvm "$USER"
+sudo chgrp kvm /dev/kvm
+sudo chmod 660 /dev/kvm
+```
+
+Save your work in any running WSL sessions, then restart WSL from PowerShell:
+
+```powershell
+wsl --shutdown
+```
+
+Reopen Ubuntu and check KVM access again.
+
+### KVM permissions reset after restarting WSL
+
+If `/dev/kvm` permissions are reset after restarting WSL, open `/etc/wsl.conf`:
+
+```bash
+sudo nano /etc/wsl.conf
+```
+
+On Windows 11, add the following configuration:
+
+```ini
+[boot]
+command = /bin/sh -c "chgrp kvm /dev/kvm && chmod 660 /dev/kvm"
+```
+
+Preserve any existing configuration. If a boot command is already configured, incorporate these commands into it instead of replacing it.
+
+Restart WSL and verify KVM access again.
 
 ## 4. Import OVMF firmware
 

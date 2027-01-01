@@ -56,7 +56,7 @@ class LabTests(unittest.TestCase):
         self.assertEqual(lab.selection("C1", "pxe").order, ["pxe", "uri", "http"])
         data = {v.name: v.data for v in firmware.records(cfg["lab"], m, "pxe")}
         self.assertEqual(data["BootOrder"], bytes.fromhex("020100010101"))
-        self.assertIn(m.httpBootUrl.encode(), data["Boot0100"])
+        self.assertIn(m.httpBoot.url.encode(), data["Boot0100"])
         self.assertNotIn(b"http://", data["Boot0101"])
         self.assertIn("two.efi", lab.entries["C1"]["http"].url)
         self.assertIn("two.efi", lab.entries["C1"]["pxe"].url)
@@ -69,12 +69,12 @@ class LabTests(unittest.TestCase):
         selected = lab.selection("C2")
         self.assertEqual(selected.order, ["uri", "http", "pxe"])
         self.assertEqual([lab.entries["C2"][mode].filename for mode in selected.order],
-                         ["fail.efi", "one.efi", "one.efi"])
+                         ["fail.efi", "two.efi", "two.efi"])
         data = {v.name: v.data for v in firmware.records(cfg["lab"], machine, selected.order[0])}
         self.assertEqual(data["BootOrder"], bytes.fromhex("000101010201"))
         self.assertIn(b"/fail.efi", data["Boot0100"])
         self.assertNotIn(b"http://", data["Boot0101"])
-        self.assertIn("dhcp-boot=tag:web,tag:mac-525400420002,http://192.0.2.1/one.efi",
+        self.assertIn("dhcp-boot=tag:web,tag:mac-525400420002,http://192.0.2.1/two.efi",
                       dhcp_config(lab).splitlines())
 
     def test_mixed_boot(self):
@@ -261,7 +261,7 @@ class LabTests(unittest.TestCase):
         self.assertNotEqual(model.digest("build/www/gamma/boot.efi"), model.digest("build/www/delta/boot.efi"))
         # 仅切换 C1 的 URI，其余机器和 DHCP 都应保持不变。
         before = {p: records for p, _, records in build.boot_images(lab, Path("build"))}
-        cfg["machines"]["C1"]["httpBootUrl"] = cfg["machines"]["C2"]["httpBootUrl"]
+        cfg["machines"]["C1"]["httpBoot"]["url"] = cfg["machines"]["C2"]["httpBoot"]["url"]
         lab = model.validate(cfg)
         after = {p: records for p, _, records in build.boot_images(lab, Path("build"))}
         self.assertEqual([p.name for p in before if before[p] != after[p]], ["C1-uri.fd"])
@@ -274,7 +274,7 @@ class LabTests(unittest.TestCase):
         for path, bad in [
             ("machines.C1.nic.mac", cfg["machines"]["C2"]["nic"]["mac"]),
             ("machines.C1.memoryMib", 512),
-            ("machines.C1.httpBootUrl", "http://192.0.2.1/absent.efi"),
+            ("machines.C1.httpBoot.url", "http://192.0.2.1/absent.efi"),
             ("machines.C1.disk", "missing"),
             ("machines.C1.bootOrder", ["uri", "uri"]),
             ("storage.esp.endMiB", 50),

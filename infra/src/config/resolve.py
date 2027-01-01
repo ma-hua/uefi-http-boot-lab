@@ -7,7 +7,7 @@ from uuid import UUID
 
 from config.declarations import (BiosPxe, BlankDisk, BootMode, CapabilityDhcp, CloneDisk, DhcpMode, Efi, File, Grub, GrubConfig,
                           GrubDisk, Ipxe, Lab, Machine, Network, Ovmf, PerMachineDhcp, Platform, PrebuiltEfi,
-                          Recipe, SeaBios, Storage)
+                          Recipe, SeaBios, StaticIpv4, Storage)
 from config.schema import require
 
 
@@ -224,7 +224,8 @@ def boot_entries(name: str, machine: Machine, net: NetworkPlan, assets: dict[str
         require(len(order) == 1 and order[0] in ("pxe", "ipxe"), name + " ROM 需指定一个 PXE 或 iPXE 入口")
     else:
         require("ipxe" not in order, name + " OVMF 不能直接使用 iPXE 启动项")
-    require(("uri" in order) == (machine.httpBootUrl is not None), name + " 固件 URL 与启动项不对应")
+    require(("uri" in order) == (machine.httpBoot is not None),
+            f"machines.{name}.httpBoot 与 uri 启动项不对应")
     dhcp = net.spec.dhcp
     expected = set(order) - {"uri"}
     if isinstance(dhcp, CapabilityDhcp):
@@ -238,7 +239,7 @@ def boot_entries(name: str, machine: Machine, net: NetworkPlan, assets: dict[str
     entries = {}
     for mode, number in boot_ids(machine).items():
         if mode == "uri":
-            url = machine.httpBootUrl or ""
+            url = machine.httpBoot.url
             prefix = net.url(mode, "")
             require(url.startswith(prefix), f"{name} 固件 URL 未指向本实验服务器 {url}")
             filename = url.removeprefix(prefix)
@@ -280,15 +281,7 @@ def check_machine(name: str, machine: Machine, platform: Platform, disks: dict[s
             raise ValueError(f"{path}.smbios.uuid 格式错误") from exc
 
 
-def static_address(name: str, machine: Machine, net: NetworkPlan) -> IPv4Address | None:
-    path = f"machines.{name}.nic.staticIpv4"
-    config = machine.nic.staticIpv4
-    require((machine.nic.ipv4 == "static") == (config is not None), f"{path} 与 ipv4 模式不匹配")
-    if config is None:
-        require(machine.httpBootIpv4 != "static", f"machines.{name}.httpBootIpv4 选择 static 时需要 {path}")
-        return None
-    require(isinstance(machine.firmware, Ovmf) and machine.bootOrder == ["uri"],
-            f"{path} 静态 IPv4 仅支持 OVMF 固定 URI 启动")
+def static_address(path: str, config: StaticIpv4, net: NetworkPlan) -> IPv4Address:
     try:
         interface = IPv4Interface(config.address)
     except ValueError as exc:
@@ -310,7 +303,8 @@ def static_address(name: str, machine: Machine, net: NetworkPlan) -> IPv4Address
 
 
 def check_interfaces(machines: dict[str, Machine], net: NetworkPlan):
-    taps, macs, addresses = {net.spec.bridge, "lo"}, set(), set()
+    taps, macs = {net.spec.bridge, "lo"}, set()
+    addresses: dict[IPv4Address, str] = {}
     for name, machine in machines.items():
         nic = machine.nic
         path = f"machines.{name}.nic"
@@ -318,10 +312,18 @@ def check_interfaces(machines: dict[str, Machine], net: NetworkPlan):
         require(nic.mac.lower() not in macs, f"{path}.mac MAC 重复")
         taps.add(nic.tap)
         macs.add(nic.mac.lower())
-        ip = static_address(name, machine, net)
-        if ip is not None:
-            require(ip not in addresses, f"{path}.staticIpv4.address 静态地址与其他客户机冲突")
-            addresses.add(ip)
+        require(nic.ipv4.mode != "static" or isinstance(machine.firmware, Ovmf),
+                f"{path}.ipv4 需要 OVMF 固件")
+        # 同一台机器的网卡和启动项可以使用相同地址，跨机器则必须唯一。
+        local = {}
+        for field, config in ((f"{path}.ipv4", nic.ipv4),
+                              (f"machines.{name}.httpBoot.ipv4", machine.httpBoot.ipv4 if machine.httpBoot else None)):
+            if isinstance(config, StaticIpv4):
+                ip = static_address(field, config, net)
+                if ip in addresses:
+                    raise ValueError(f"{field}.address 与 {addresses[ip]}.address 静态地址冲突 {ip}")
+                local[ip] = field
+        addresses.update(local)
 
 
 def resolve(lab: Lab) -> ResolvedLab:

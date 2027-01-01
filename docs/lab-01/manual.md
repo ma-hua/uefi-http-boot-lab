@@ -1,28 +1,23 @@
-# LAB-01 · URI-based boot 与 DHCP 分工
+# LAB-01 · UEFI HTTP Boot with and without DHCP
 
-一台支持 UEFI HTTP Boot 的机器已经知道启动 URL。关闭网卡的 DHCP、手动填写 IPv4 地址后，它能否在没有 DHCP 服务器的情况下启动？如果仍然失败，启动项本身还有什么可以尝试？
+This lab investigates whether UEFI HTTP Boot requires DHCP when the boot URI is preconfigured. Three clients with different IPv4 configurations are tested with and without a DHCP server.
 
-[实验室](../../README.md) · [快速开始](../quickstart/QuickStart.md) · [实验声明](../../labs/LAB-01/lab.yaml)
+![LAB-01 topology showing the boot server, UEFI network adapter settings, IPv4 settings for each boot option, and boot URIs for C1, C2, and C3](../assets/diagrams/lab-01-architecture.png)
 
 <a id="paths"></a>
-## 01　三台客户机的 URI-based boot
+## 01 URI-based HTTP Boot on the three clients
 
-三台机器使用同一版 OVMF、同款网卡和原生 HTTP Boot。每台的 `Boot0100` 都写入指向 `192.0.2.1` 的完整 URI，不需要 DNS。DHCP 服务器开启时只分配地址，不提供启动文件。
+Each client has a complete boot URI pointing to `192.0.2.1`. The DHCP server assigns IP addresses only. It supplies no boot filename.
 
-| 尝试顺序 | 网卡 Enable DHCP | 网卡静态地址 | 启动项 IPv4 设备路径 | 固定 URI 的目标 |
-|---|---|---|---|---|
-| C1 · 默认配置 | 勾选 | — | DHCP | [one.efi](../../labs/LAB-01/src/one.c) |
-| C2 · 关闭网卡 DHCP | 取消勾选 | `192.0.2.12/24` | DHCP | [two.efi](../../labs/LAB-01/src/two.c) |
-| C3 · 启动项也改为静态 | 取消勾选 | `192.0.2.13/24` | Static，使用同一组地址参数 | [three.efi](../../labs/LAB-01/config/three.cfg) |
+| Client | Adapter IPv4 mode | Adapter IPv4 address | Boot option IPv4 mode | Boot option IPv4 address | Boot URI |
+|---|---|---|---|---|---|
+| C1 | DHCP | — | DHCP | — | [`/one.efi`](../../labs/LAB-01/src/one.c) |
+| C2 | Static | `192.0.2.12/24` | DHCP | — | [`/two.efi`](../../labs/LAB-01/src/two.c) |
+| C3 | Static | `192.0.2.13/24` | Static | `192.0.2.23/24` | [`/three.efi`](../../labs/LAB-01/config/three.cfg) |
 
-先用 C1 确认固定 URI 能否选中启动文件。C2 模拟在 **Device Manager → Network Device List → IPv4 Network Configuration** 中取消 `Enable DHCP` 并手填地址。此时网卡已设为静态，但启动项仍标记为 DHCP。
+## 02 Boot with DHCP enabled and disabled
 
-C3 再试一步：在[实验声明](../../labs/LAB-01/lab.yaml)中保留 `nic.ipv4: static`，另设 `httpBootIpv4: static`。[生成脚本](../../infra/src/providers/firmware.py)把启动项 IPv4 节点的 `StaticIpAddress` 置为 1，填入本机地址、掩码 `255.255.255.0` 和网关 `192.0.2.1`。这一步直接写入启动项，不要求固件菜单提供对应开关。**写入配置和固件实际采用配置，是两件需要分别核对的事。**
-
-<a id="compare"></a>
-## 02　开关 DHCP
-
-在 Ubuntu 仓库根目录运行。第一轮开启 DHCP，先用 `plan` 核对两层配置：
+On Ubuntu, run the following commands from the repository root.
 
 ```sh
 bash labs/LAB-01/lab.sh plan
@@ -31,7 +26,7 @@ bash labs/LAB-01/lab.sh check
 sudo bash labs/LAB-01/lab.sh server
 ```
 
-服务显示 `READY` 后记下会话目录，在另一终端逐台启动。看到 EFI 或 GRUB 运行标记，或 `Boot0100` 明确报错后，按 Ctrl+A 再按 X 退出，再启动下一台。
+Once the server displays `READY`, open a second terminal and start the clients one at a time. Press Ctrl+A, then X to exit each client.
 
 ```sh
 sudo bash labs/LAB-01/lab.sh C1
@@ -39,13 +34,13 @@ sudo bash labs/LAB-01/lab.sh C2
 sudo bash labs/LAB-01/lab.sh C3
 ```
 
-在服务端按 Ctrl+C，关闭 DHCP 后重开服务，保留 HTTP 和抓包。
+In the first terminal, restart the server with DHCP disabled.
 
 ```sh
 sudo bash labs/LAB-01/lab.sh server --no-dhcp
 ```
 
-第二轮只关闭服务器端的 DHCP，不改客户机配置。记下新的会话目录，按相同顺序再启动三台。即使 C1 超时，也继续完成 C2、C3。
+Start the clients again in the same order and observe what happens as each one boots.
 
 ```sh
 sudo bash labs/LAB-01/lab.sh C1
@@ -54,56 +49,70 @@ sudo bash labs/LAB-01/lab.sh C3
 ```
 
 <a id="address"></a>
-## 03　核对地址来源和失败位置
+## 03 Results
 
-停止服务后，分别将 `SESSION` 设为两轮会话目录。按 MAC 末尾的 `01`、`02`、`03` 识别客户机；广播应答要核对 DHCP 报文中的客户机地址和事务 ID。
+- **With DHCP enabled**, C1, C2, and C3 should download and run `/one.efi`, `/two.efi`, and `/three.efi`, respectively.
+- **With DHCP disabled**, all three clients should time out waiting for a DHCP response. None should send an HTTP request.
 
-```sh
-SESSION='labs/LAB-01/evidence/会话目录'
-grep -EH 'Boot0100|Station IP|timeout|RUNNING|efinet0' "$SESSION"/C[123]-*/console.log
-sudo tcpdump -nn -e -vv -r "$SESSION/boot.pcap" 'udp port 67 or udp port 68'
-sudo tcpdump -nn -e -r "$SESSION/boot.pcap" 'tcp dst port 80'
-grep -E '(one|two|three)\.efi' "$SESSION/http.log"
-```
+### Observed results
 
-1. **配置是否写入？** 看串口 `Boot0100` 的 IPv4 节点。C3 应出现 `IPv4(0.0.0.0,0x0,Static,192.0.2.13,192.0.2.1,255.255.255.0)`，其中 `Static` 后才是本机地址。网卡复选框可另用 `C2 --setup` 或 `C3 --setup` 进入上面的菜单核对。
-2. **实际用了哪个地址？** 比较 DHCP ACK、串口 `Station IP` 和 HTTP 请求源地址。C3 的 `net_ls_addr` 显示 GRUB 接管后的状态，不能替代下载时的抓包。
-3. **在哪一步停止？** 区分没有收到 DHCP 应答、未发出 HTTP 请求、下载失败和 EFI 未执行。只统计本次 HTTP Boot 的 `HTTPClient`，不要把失败后回退到 PXE 的 `PXEClient` 算进去。
+The following results come from isolated boot tests using QEMU/KVM and OVMF `2024.02-2ubuntu0.10`.
 
-### 本次实测
-
-以下为 QEMU/KVM、OVMF `2024.02-2ubuntu0.10` 的六次隔离启动记录。表中地址是 HTTP 请求的源地址，复现时租约可能不同。
-
-| 客户机 | DHCP 服务器开启 | DHCP 服务器关闭 |
+| Client | DHCP server enabled | DHCP server disabled |
 |---|---|---|
-| C1 | `192.0.2.116` 请求 `/one.efi`，EFI 运行 | Discover 无应答，超时，无 HTTP 请求 |
-| C2 | `192.0.2.117` 请求 `/two.efi`，EFI 运行 | Discover 无应答，超时，无 HTTP 请求 |
-| C3 | `192.0.2.118` 请求 `/three.efi`，GRUB 运行 | Discover 无应答，超时，无 HTTP 请求 |
+| C1 | Downloaded `/one.efi` and ran the EFI application | No reply to DHCPDISCOVER. The client timed out without sending an HTTP request. |
+| C2 | Downloaded `/two.efi` and ran the EFI application | No reply to DHCPDISCOVER. The client timed out without sending an HTTP request. |
+| C3 | Downloaded `/three.efi` and started GRUB | No reply to DHCPDISCOVER. The client timed out without sending an HTTP request. |
 
-C3 的启动项明确显示 `Static`，但开启 DHCP 时用的是租约 `.118`，不是配置的 `.13`。关闭 DHCP 后，C3 发出 4 次 `HTTPClient` Discover，随后 `Boot0100` 超时。此时 HTTP 服务仍在监听，客户机尚未向它发起连接。**在这台机器上，固定 URI 决定了下载哪个文件，两处静态配置却都没能让 HTTP Boot 跳过 DHCP。**
+## 04 Firmware implementation
 
-## 04　从现象回到实现
+In the OVMF build used in this lab (EDK II 2024.02), the HTTP Boot driver always starts DHCP in [HttpBootDiscoverBootInfo](https://github.com/tianocore/edk2/blob/edk2-stable202402/NetworkPkg/HttpBootDxe/HttpBootClient.c#L539) and obtains [StationIp](https://github.com/tianocore/edk2/blob/edk2-stable202402/NetworkPkg/HttpBootDxe/HttpBootDhcp4.c#L859) from the DHCP lease.
 
-UEFI 的 [IPv4 Device Path](https://uefi.org/specs/UEFI/2.10/10_Protocols_Device_Path_Protocol.html) 能表达静态地址。要解释为何这次仍然请求 DHCP，需要看这台机器使用的驱动。
+The open EDK II proposal [Static IP Based HTTP Boot Support - PullRequest](https://github.com/tianocore/edk2/issues/9965) would allow the driver to read the static IPv4 settings from the boot option’s [IPv4 device path node](https://uefi.org/specs/UEFI/2.10/10_Protocols_Device_Path_Protocol.html) and skip DHCP.
 
-在 EDK II 2024.02 中，[HttpBootDiscoverBootInfo](https://github.com/tianocore/edk2/blob/edk2-stable202402/NetworkPkg/HttpBootDxe/HttpBootClient.c#L539) 发起 DHCP，[StationIp](https://github.com/tianocore/edk2/blob/edk2-stable202402/NetworkPkg/HttpBootDxe/HttpBootDhcp4.c#L859) 取自租约，下载地址沿用[固件 URI](https://github.com/tianocore/edk2/blob/edk2-stable202402/NetworkPkg/HttpBootDxe/HttpBootClient.c#L214)。
+The [Dell PowerEdge M640 manual](https://www.dell.com/support/manuals/zh-cn/poweredge-m640p/pem640p_bios_pub/%E7%BD%91%E7%BB%9C%E8%AE%BE%E7%BD%AE%E5%B1%8F%E5%B9%95%E8%AF%A6%E7%BB%86%E4%BF%A1%E6%81%AF?guid=guid-9c51da51-981c-4a94-a060-bc107a2615a7&lang=zh-cn) lists the HTTP boot device settings. The [Broadcom ESX deployment guide](https://techdocs.broadcom.com/us/en/vmware-cis/vsphere/vsphere/9-1/esx-installation-and-setup/installing-esxi/installing-esxi-using-vsphere-auto-deploy/using-zero-touch-provisioning/image-esx-hosts-by-network-with-a-uefi-http-boot-url-configured-directly-in-the-uefi-firmware.html) explains how to disable DHCP and boot using a static IP address and a preconfigured boot URI.
 
-社区的[静态 HTTP Boot 补丁和测试用例](https://github.com/tianocore/edk2/issues/9965)尝试从启动项设备路径读取静态 IPv4 地址并跳过 DHCP，这正是 C3 想验证的行为。本实验未给固件打补丁。
+**UEFI HTTP Boot can work without DHCP. The driver version used in this lab requires DHCP.**
 
-换到实体服务器时，可以对照具体型号的固件手册。例如查看 Dell PowerEdge 的 **HTTP Device Settings** 是否能为 HTTP 启动设备单独关闭 DHCP、填写静态地址和 URI。能填写 URL 只说明启动文件可预设；能否离开 DHCP 启动，还要核对该机的报文和执行结果。不能把本次 OVMF 的超时推广到所有 UEFI 机器。
+## Optional exercise · Set a static IPv4 address for C1 in UEFI setup
 
-### 扩展 · 手动配置 C1 静态 IPv4
+In the previous steps, the scripts wrote the static addresses for C2 and C3 to firmware variables. In this exercise, use C1, which defaults to DHCP. Open the OVMF setup menu in your terminal, find the network adapter, change its IPv4 settings, and reopen the configuration screen to verify the changes. **The exercise is complete once you confirm that the static settings were saved.**
 
-重开无 DHCP 会话，进入固件设置。
+#### 1. Open C1’s firmware setup menu
+
+Continue using the server session with DHCP disabled. If you stopped the server, run `sudo bash labs/LAB-01/lab.sh server --no-dhcp` in one terminal and wait for `READY`.
+
+Run the following command in another terminal. The `--setup` option creates `C1-uri-manual.fd` for the current session from C1’s OVMF variable store template and boots C1 directly into setup. Any changes you save in setup go into this copy.
 
 ```sh
 sudo bash labs/LAB-01/lab.sh C1 --setup
 ```
 
-Device Manager → Network Device List → MAC 末尾 01 → IPv4 Network Configuration。勾选 Configured，关闭 Enable DHCP，填写 192.0.2.11、255.255.255.0、网关 192.0.2.1，DNS 留空。
+#### 2. Find the network adapter and change its settings
 
-保存后退出客户机，在同一服务会话复用变量副本，检查 DHCP 请求与 /one.efi 下载。
+Use the arrow keys to move, Enter to open a menu, and the spacebar to toggle a checkbox. Follow this menu path.
+
+**Device Manager → Network Device List → MAC:52:54:00:42:00:01 → IPv4 Network Configuration**
+
+Select **Configured**, then clear **Enable DHCP**. Enter the following values.
+
+| Field | Value |
+|---|---|
+| Local IP Address | `192.0.2.11` |
+| Local NetMask | `255.255.255.0` |
+| Local Gateway | `192.0.2.1` |
+| Local DNS Servers | Leave blank |
+
+#### 3. Save and verify the settings
+
+Select **Save Changes and Exit**. From the previous menu, reopen **IPv4 Network Configuration**. Verify that **Configured** is still checked, **Enable DHCP** is still unchecked, and the address, netmask, and gateway match the table above. Press Ctrl+A, then X to exit the client.
+
+#### Boot C1 with the saved settings
+
+Keep the server running. Each time the server starts, it creates a new session directory. The `--resume` option reads `C1-uri-manual.fd` only from the current session directory. To reuse the settings you just saved, run the following command. Running `--setup` again would recreate the copy from the template.
 
 ```sh
 sudo bash labs/LAB-01/lab.sh C1 --resume
 ```
+
+With this version of OVMF, HTTP Boot still times out when DHCP is disabled.
