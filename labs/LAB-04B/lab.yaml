@@ -7,9 +7,12 @@ network:
 publish:
   gamma/boot.efi:
     grub: config/gamma.cfg
-    modules: &bootModules [sleep, "true", serial, normal, efinet, net, http, part_gpt, fat, ext2, search,
+    modules: [sleep, "true", serial, normal, efinet, net, http, part_gpt, fat, ext2, search,
               search_label, loadenv, test, chain, linux, cat, configfile, echo, halt, reboot]
-  delta/boot.efi: {grub: config/delta.cfg, modules: *bootModules}
+  delta/boot.efi:
+    grub: config/delta.cfg
+    modules: [sleep, "true", serial, normal, efinet, net, http, part_gpt, fat, ext2, search,
+              search_label, loadenv, test, chain, linux, cat, configfile, echo, halt, reboot]
 
 machineDefaults:
   firmware: {setup: paused-monitor}
@@ -18,13 +21,27 @@ machineDefaults:
 
 machines:
   C1:
-    nic: {tap: tap1, mac: "52:54:00:42:00:01"}
+    nic:
+      tap: tap1
+      mac: "52:54:00:42:00:01"
+      ipv4:
+        mode: dhcp
     bootOrder: [uri]
-    httpBootUrl: http://192.0.2.1/gamma/boot.efi
+    httpBoot:
+      url: http://192.0.2.1/gamma/boot.efi
+      ipv4:
+        mode: dhcp
   C2:
-    nic: {tap: tap2, mac: "52:54:00:42:00:02"}
+    nic:
+      tap: tap2
+      mac: "52:54:00:42:00:02"
+      ipv4:
+        mode: dhcp
     bootOrder: [uri]
-    httpBootUrl: http://192.0.2.1/delta/boot.efi
+    httpBoot:
+      url: http://192.0.2.1/delta/boot.efi
+      ipv4:
+        mode: dhcp
 
 # 分区边界以 MiB 表示，左闭右开。空盘只分配容量。每台机器写入自己的临时快照。
 storage:

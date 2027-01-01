@@ -4,13 +4,16 @@ source_dir=${1:-/usr/share/OVMF}
 source_dir=$(realpath "$source_dir")
 cd "$(dirname "$0")"
 for lab in LAB-*/; do
-  config=$(bash "${lab}lab.sh" plan --resolved)
+  inputs=$(PYTHONPATH=../infra/src python3 -B -c '
+import sys
+from pathlib import Path
+from config.model import declaration, firmware_inputs
+_, lab = declaration(Path(sys.argv[1]))
+print(*firmware_inputs(lab.spec), sep="\n")
+' "${lab}lab.yaml")
   for f in OVMF_CODE_4M.fd OVMF_VARS_4M.fd; do
-    expected=$(python3 -c 'import sys, yaml; print(yaml.safe_load(sys.stdin)["sha256"].get(sys.argv[1], ""))' "firmware/$f" <<< "$config")
-    if [[ -z "$expected" ]]; then continue; fi
-    printf '%s  %s\n' "$expected" "$source_dir/$f" | sha256sum -c -
+    grep -Fxq "firmware/$f" <<< "$inputs" || continue
     mkdir -p "${lab}firmware"
     cp -n "$source_dir/$f" "${lab}firmware/$f"
-    printf '%s  %s\n' "$expected" "${lab}firmware/$f" | sha256sum -c -
   done
 done

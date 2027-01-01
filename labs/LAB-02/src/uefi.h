@@ -39,5 +39,5 @@ static inline _Noreturn void hold(void)
 }
 
 // Keep an absolute pointer so the linker emits a PE relocation directory.
-void entry(void *, SystemTable *);
-void (*const relocation_anchor)(void *, SystemTable *) = entry;
+Status entry(void *, SystemTable *);
+Status (*const relocation_anchor)(void *, SystemTable *) = entry;

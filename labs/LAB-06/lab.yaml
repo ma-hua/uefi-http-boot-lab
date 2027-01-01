@@ -1,0 +1,78 @@
+# Declarative Deployment Management · 声明式部署管理探索
+lab: LAB-06
+services:
+  http:
+    provider: services/deployment_controller.py
+    config: {}
+
+network:
+  dhcp:
+    matches:
+      ipxe: {userClass: iPXE}
+      x64: {clientArch: 7}
+    bootTags:
+      ipxe: [ipxe, x64]
+      pxe: [pxe, x64, "!ipxe"]
+    bootRules:
+      ipxe: preboot.efi
+      pxe: snponly.efi
+
+publish:
+  snponly.efi: {prebuiltEfi: optional/snponly.efi}
+  report-state.cfg: {grubConfig: config/report-state.cfg}
+  gamma/inspect-state.cfg: {grubConfig: config/gamma/inspect-state.cfg}
+  delta/inspect-state.cfg: {grubConfig: config/delta/inspect-state.cfg}
+  preboot.efi:
+    grub: config/preboot.cfg
+    modules: [serial, normal, efinet, net, http, smbios, part_gpt, fat, ext2,
+                       search, search_label, loadenv, test, regexp, configfile, echo, sleep, "true"]
+
+machineDefaults:
+  memoryMiB: 1024
+machines:
+  C1:
+    nic:
+      tap: tap1
+      mac: "52:54:00:42:00:01"
+      ipv4:
+        mode: dhcp
+    bootOrder: [uri]
+    httpBoot:
+      url: http://192.0.2.1/preboot.efi
+      ipv4:
+        mode: dhcp
+    smbios: {manufacturer: Lab, product: Workstation, serial: GAMMA-001, uuid: 61230000-1234-4123-8123-000000000001}
+    disk: gamma-uninstalled
+  C2:
+    nic:
+      tap: tap2
+      mac: "52:54:00:42:00:02"
+      ipv4:
+        mode: dhcp
+    bootOrder: [pxe]
+    smbios: {manufacturer: Lab, product: Workstation, serial: DELTA-002, uuid: 61230000-1234-4123-8123-000000000002}
+    disk: delta-v3
+
+storage:
+  format: raw
+  interface: virtio
+  snapshot: true
+  sizeMiB: 96
+  partitionTable: gpt
+  esp:
+    startMiB: 1
+    endMiB: 33
+    filesystem: fat16
+    label: LABESP
+    loader: /EFI/BOOT/BOOTX64.EFI
+    source: src/local.c
+  system:
+    startMiB: 33
+    endMiB: 95
+    filesystem: ext4
+    label: LABSYS
+    stateFile: /etc/boot-lab/installation.env
+  disks:
+    gamma-uninstalled: {grubEnv: {device_role: gamma, installed_version: none, install_status: uninstalled}}
+    gamma-v1: {grubEnv: {device_role: gamma, installed_version: "1.0.0", install_status: complete}}
+    delta-v3: {grubEnv: {device_role: delta, release: "3.0.0", install_status: complete}}

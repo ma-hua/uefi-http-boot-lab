@@ -13,6 +13,8 @@ machines:
     nic:
       tap: tap1
       mac: "52:54:00:42:00:01"
+      ipv4:
+        mode: dhcp
     bootOrder: [http]
     smbios:
       manufacturer: Lab

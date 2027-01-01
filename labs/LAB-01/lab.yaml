@@ -7,24 +7,50 @@ network:
 publish:
   one.efi: {efi: src/one.c}
   two.efi: {efi: src/two.c}
+  three.efi:
+    grub: config/three.cfg
+    modules: [sleep, "true", serial, normal, efinet, net, echo]
 
 machineDefaults:
   firmware: {setup: ui-app}
 
 machines:
   C1:
-    nic: {tap: tap1, mac: "52:54:00:42:00:01"}
+    nic:
+      tap: tap1
+      mac: "52:54:00:42:00:01"
+      ipv4:
+        mode: dhcp
     bootOrder: [uri]
-    httpBootUrl: http://192.0.2.1/one.efi
+    httpBoot:
+      url: http://192.0.2.1/one.efi
+      ipv4:
+        mode: dhcp
   C2:
-    nic: {tap: tap2, mac: "52:54:00:42:00:02"}
+    nic:
+      tap: tap2
+      mac: "52:54:00:42:00:02"
+      ipv4:
+        mode: static
+        address: 192.0.2.12/24
+        gateway: 192.0.2.1
     bootOrder: [uri]
-    httpBootUrl: http://192.0.2.1/two.efi
+    httpBoot:
+      url: http://192.0.2.1/two.efi
+      ipv4:
+        mode: dhcp
   C3:
     nic:
       tap: tap3
       mac: "52:54:00:42:00:03"
-      ipv4: static
-      staticIpv4: {address: 192.0.2.13/24, gateway: 192.0.2.1}
+      ipv4:
+        mode: static
+        address: 192.0.2.13/24
+        gateway: 192.0.2.1
     bootOrder: [uri]
-    httpBootUrl: http://192.0.2.1/one.efi
+    httpBoot:
+      url: http://192.0.2.1/three.efi
+      ipv4:
+        mode: static
+        address: 192.0.2.23/24
+        gateway: 192.0.2.1
