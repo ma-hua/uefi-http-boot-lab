@@ -151,8 +151,9 @@ class DeclarationTests(unittest.TestCase):
         self.assertEqual(selected.order, ["pxe", "uri", "http"])
         self.assertIsNone(selected.disk)
         self.assertEqual(lab.entries["C1"]["pxe"].number, 0x102)
-        self.assertEqual(lab.entries["C1"]["uri"].filename, "one.efi")
-        self.assertEqual(lab.entries["C1"]["http"].filename, "two.efi")
+        self.assertEqual(lab.entries["C1"]["uri"].filename, "uri.efi")
+        self.assertEqual(lab.entries["C1"]["http"].filename, "http.efi")
+        self.assertEqual(lab.entries["C1"]["pxe"].filename, "pxe.efi")
         with self.assertRaises(ValueError):
             lab.selection("C1", None, "missing")
 
