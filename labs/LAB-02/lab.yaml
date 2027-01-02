@@ -3,13 +3,14 @@ lab: LAB-02
 network:
   dhcp:
     bootFiles:
-      C1: {http: two.efi, pxe: two.efi}
-      C2: {http: two.efi, pxe: two.efi}
+      C1: {http: http.efi, pxe: pxe.efi}
+      C2: {http: http.efi, pxe: pxe.efi}
 
 publish:
-  one.efi: {efi: src/one.c}
-  two.efi: {efi: src/two.c}
-  fail.efi: {efi: src/fail.c}
+  uri.efi: {efi: src/uri.c}
+  http.efi: {efi: src/http.c}
+  pxe.efi: {efi: src/pxe.c}
+  uri-failed.efi: {efi: src/uri-failed.c}
 
 # uri 从固件读取 URL，http 和 pxe 从 DHCP 取得 HTTP 或 TFTP 目标。
 machines:
@@ -21,7 +22,7 @@ machines:
         mode: dhcp
     bootOrder: [uri, http, pxe]
     httpBoot:
-      url: http://192.0.2.1/one.efi
+      url: http://192.0.2.1/uri.efi
       ipv4:
         mode: dhcp
   C2:
@@ -32,6 +33,6 @@ machines:
         mode: dhcp
     bootOrder: [uri, http, pxe]
     httpBoot:
-      url: http://192.0.2.1/fail.efi
+      url: http://192.0.2.1/uri-failed.efi
       ipv4:
         mode: dhcp

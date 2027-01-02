@@ -58,8 +58,8 @@ class LabTests(unittest.TestCase):
         self.assertEqual(data["BootOrder"], bytes.fromhex("020100010101"))
         self.assertIn(m.httpBoot.url.encode(), data["Boot0100"])
         self.assertNotIn(b"http://", data["Boot0101"])
-        self.assertIn("two.efi", lab.entries["C1"]["http"].url)
-        self.assertIn("two.efi", lab.entries["C1"]["pxe"].url)
+        self.assertEqual(lab.entries["C1"]["http"].url, "http://192.0.2.1/http.efi")
+        self.assertEqual(lab.entries["C1"]["pxe"].url, "tftp://192.0.2.1/pxe.efi")
         _, lab = self.open_lab("LAB-03")
         self.assertIn("serial=DELTA-001", " ".join(qemu.command(lab.spec, lab.selection("C1"), "vars.fd")))
 
@@ -69,12 +69,12 @@ class LabTests(unittest.TestCase):
         selected = lab.selection("C2")
         self.assertEqual(selected.order, ["uri", "http", "pxe"])
         self.assertEqual([lab.entries["C2"][mode].filename for mode in selected.order],
-                         ["fail.efi", "two.efi", "two.efi"])
+                         ["uri-failed.efi", "http.efi", "pxe.efi"])
         data = {v.name: v.data for v in firmware.records(cfg["lab"], machine, selected.order[0])}
         self.assertEqual(data["BootOrder"], bytes.fromhex("000101010201"))
-        self.assertIn(b"/fail.efi", data["Boot0100"])
+        self.assertIn(b"/uri-failed.efi", data["Boot0100"])
         self.assertNotIn(b"http://", data["Boot0101"])
-        self.assertIn("dhcp-boot=tag:web,tag:mac-525400420002,http://192.0.2.1/two.efi",
+        self.assertIn("dhcp-boot=tag:web,tag:mac-525400420002,http://192.0.2.1/http.efi",
                       dhcp_config(lab).splitlines())
 
     def test_mixed_boot(self):

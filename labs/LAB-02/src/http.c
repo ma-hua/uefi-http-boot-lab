@@ -3,6 +3,6 @@
 Status entry(void *image, SystemTable *system)
 {
     Console *out = system->ConOut;
-    out->OutputString(out, L"\r\n*** HTTP LAB / CLIENT TWO / EFI RUNNING ***\r\n");
+    out->OutputString(out, L"\r\n*** LAB-02 / HTTP / EFI RUNNING ***\r\n");
     hold();
 }
