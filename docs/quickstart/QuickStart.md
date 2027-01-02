@@ -21,21 +21,11 @@ wsl --list --verbose
 
 The `VERSION` column for Ubuntu should show `2`.
 
-## 2. Clone the project
+## 2. Open the project in Ubuntu
 
-In Ubuntu, run:
-
-```bash
-cd ~
-git clone --branch refactor/iac-2-draft https://github.com/ma-hua/uefi-http-boot-lab.git
-cd uefi-http-boot-lab
-```
-
-To return to the project root in a new Ubuntu terminal, run `cd ~/uefi-http-boot-lab`.
+Clone this repository.
 
 If the project is already on your Windows drive, open the project root in File Explorer, hold **Shift**, right-click an empty area, and select **Open Linux Shell**.
-
-To use VS Code, install the WSL extension and run `code .` in that Ubuntu terminal.
 
 ## 3. Install dependencies and check virtualization
 
