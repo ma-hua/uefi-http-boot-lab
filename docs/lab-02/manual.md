@@ -5,7 +5,7 @@ This lab tests how UEFI firmware follows `BootOrder` and what happens when the f
 <a id="architecture"></a>
 ## 01 Lab architecture
 
-![C1 boots three times with a different first option each time. C2 falls back from URI to HTTP during a single boot.](../assets/diagrams/lab-02-boot-order.png)
+![C1 boots three times with a different first option each time. C2 falls back from URI to HTTP during a single boot.](../assets/diagrams/lab-02-boot-order.svg)
 
 <a id="start"></a>
 ## 02 Prepare the lab
@@ -31,13 +31,18 @@ When you see `READY`, leave the server running and open a second terminal to sta
 <a id="results"></a>
 ## 03 C1 · Change the boot order
 
-In [lab.yaml](../../labs/LAB-02/lab.yaml), `bootOrder` sets C1’s default boot order. `httpBoot.url` specifies the URI stored in the firmware. `bootFiles` specifies the boot files that DHCP advertises for HTTP and PXE.
+In [lab.yaml](../../labs/LAB-02/lab.yaml), `bootOrder` sets C1’s default boot order. `httpBoot.url` specifies the URI stored in the firmware. Both clients use the same DHCP rules. The server selects `http.efi` for `HTTPClient` requests and `pxe.efi` for `PXEClient` requests.
 
 ```yaml
 network:
   dhcp:
-    bootFiles:
-      C1: {http: http.efi, pxe: pxe.efi}
+    noOverride: true
+    matches:
+      web: {vendorClass: HTTPClient, forceOptions: {60: HTTPClient}}
+      pxe: {vendorClass: PXEClient}
+    bootRules:
+      - {tags: [web], file: http://192.0.2.1/http.efi}
+      - {tags: [pxe], file: pxe.efi, serverAddress: 192.0.2.1}
 
 machines:
   C1:

@@ -34,12 +34,13 @@ class PlanTests(unittest.TestCase):
 
     def test_network_rules_do_not_predict_a_second_boot(self):
         data, _ = declaration(LABS / "LAB-05/lab.yaml")
-        data["network"]["dhcp"]["bootRules"]["pxe"] = "one.efi"
+        data["network"]["dhcp"]["bootRules"][1]["file"] = "one.efi"
         lab = resolve_config(data)
         args = Namespace(machine="C3", boot=None, disk=None, commands=False, no_dhcp=False)
         network, machine = preview(lab, args).split("\nC3  ")
-        self.assertIn(lab.network.ipxe_url, network)
-        self.assertIn("tftp://192.0.2.1/one.efi", machine)
+        self.assertIn("http://192.0.2.1/entry.ipxe", network)
+        self.assertIn("one.efi  serverAddress=192.0.2.1", network)
+        self.assertNotIn("one.efi", machine.split("发布路径")[0])
         self.assertNotIn("entry.ipxe", machine.split("发布路径")[0])
         args.no_dhcp = args.commands = True
         disabled = preview(lab, args)

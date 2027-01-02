@@ -8,14 +8,12 @@ services:
 network:
   dhcp:
     matches:
+      pxe: {vendorClass: PXEClient}
       ipxe: {userClass: iPXE}
       x64: {clientArch: 7}
-    bootTags:
-      ipxe: [ipxe, x64]
-      pxe: [pxe, x64, "!ipxe"]
     bootRules:
-      ipxe: preboot.efi
-      pxe: snponly.efi
+      - {tags: [ipxe, x64], file: http://192.0.2.1/preboot.efi}
+      - {tags: [pxe, x64, "!ipxe"], file: snponly.efi, serverAddress: 192.0.2.1}
 
 publish:
   snponly.efi: {prebuiltEfi: optional/snponly.efi}

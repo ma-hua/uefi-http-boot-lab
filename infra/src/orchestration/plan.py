@@ -1,11 +1,11 @@
 """展示解析结果，启动项、地址和命令都与实际执行共用。"""
-from dataclasses import astuple
+from dataclasses import asdict, astuple
 import shlex
 
-from config.declarations import BlankDisk, CapabilityDhcp, Ovmf
+from config.declarations import BlankDisk, Ovmf
 from providers.network import dhcp_config
 from providers.qemu import command
-from config.resolve import ResolvedLab
+from config.resolve import ResolvedLab, boot_ids
 
 
 def plan(lab: ResolvedLab, args):
@@ -16,17 +16,20 @@ def plan(lab: ResolvedLab, args):
     print(f"S  独立网络命名空间 · {net.bridge} {net.address} · HTTP http://{lab.network.endpoint}/")
     enabled = lab.network.dnsmasq_enabled(args.no_dhcp)
     if enabled:
-        if isinstance(dhcp, CapabilityDhcp):
-            dispatch = "按请求能力分派"
-        else:
-            dispatch = "按 MAC 指定启动文件" if dhcp.bootFiles else "仅分配地址，不指定启动文件"
-        print("DHCP", " – ".join(dhcp.pool), dhcp.lease, dispatch)
+        print("TFTP · build/www")
+        print("DHCP", " – ".join(dhcp.pool), dhcp.lease)
     else:
         print("dnsmasq 未启动，DHCP 和 TFTP 均关闭")
-    if isinstance(dhcp, CapabilityDhcp):
+    if dhcp.matches or dhcp.bootRules:
         print("网络分派规则（按请求匹配）" if enabled else "网络分派规则（未启用）")
-        for mode, filename in dhcp.bootRules.items():
-            print(f"  {mode.upper()} → {lab.network.url(mode, filename)}")
+        for tag, match in dhcp.matches.items():
+            conditions = [f"{k}={v}" for k, v in asdict(match).items() if v is not None]
+            print(f"  {tag} ← {' '.join(conditions)}")
+        for rule in dhcp.bootRules:
+            server = f"  serverAddress={rule.serverAddress}" if rule.serverAddress else ""
+            print(f"  {', '.join(rule.tags)} → {rule.file}{server}")
+    elif enabled:
+        print("仅分配地址，不指定启动文件")
     for name, m in cfg.machines.items():
         if args.machine and name != args.machine:
             continue
@@ -49,17 +52,17 @@ def plan(lab: ResolvedLab, args):
         print(f"  ROM={nic.rom or '禁用'}  disableLegacy={legacy}")
         if m.smbios:
             print("  SMBIOS", *astuple(m.smbios))
+        numbers = boot_ids(m) if isinstance(fw, Ovmf) else {}
         for mode in order:
-            entry = lab.entries[name][mode]
             origin = "固件 URL" if mode == "uri" else "DHCP " + mode.upper()
             if mode == "uri":
                 config = m.httpBoot.ipv4
                 ipv4 = f"static {config.address}  网关 {config.gateway}" if config.mode == "static" else "dhcp"
-                origin += f"（IPv4 设备路径: {ipv4}）"
+                origin += f"（IPv4 设备路径: {ipv4}） → {m.httpBoot.url}"
             if mode != "uri" and not enabled:
                 origin += "（未启用）"
-            label = "SeaBIOS ROM" if entry.number is None else f"Boot{entry.number:04X}"
-            print(f"  {label}  {origin} → {entry.url}")
+            label = f"Boot{numbers[mode]:04X}" if mode in numbers else "SeaBIOS ROM"
+            print(f"  {label}  {origin}")
         if disk:
             s = cfg.storage
             sample = lab.disks[disk]
@@ -83,4 +86,4 @@ def plan(lab: ResolvedLab, args):
         modules = f", modules={' '.join(asset.modules)}" if asset.modules else ""
         print(f"  /{dest} → {asset.source} ({asset.kind}{renderer}{modules})")
     if args.commands and enabled:
-        print("\ndnsmasq\n" + dhcp_config(lab), end="")
+        print("\ndnsmasq\n" + dhcp_config(lab.network), end="")

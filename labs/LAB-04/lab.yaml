@@ -2,8 +2,11 @@
 lab: LAB-04
 network:
   dhcp:
-    bootFiles:
-      C1: {http: grubx64.efi}
+    noOverride: true
+    matches:
+      web: {vendorClass: HTTPClient, forceOptions: {60: HTTPClient}}
+    bootRules:
+      - {tags: [web], file: http://192.0.2.1/grubx64.efi}
 
 publish:
   grubx64.efi:

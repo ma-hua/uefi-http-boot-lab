@@ -20,15 +20,6 @@ network:
     lease: 10m
     logDhcp: true
     suppressOptions: [3, 6]
-    matches:
-      web:
-        vendorClass: HTTPClient
-        noOverride: true
-        forceOptions: {60: HTTPClient}
-      pxe: {vendorClass: PXEClient}
-    bootTags:
-      http: [web]
-      pxe: [pxe]
 
 machineDefaults:
   vcpus: 1

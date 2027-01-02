@@ -31,9 +31,8 @@ def policy(config):
     return bind(Registration, config, "services.http.config")
 
 
-def validate(config, machines, dhcp, assets):
+def validate(config, machines, assets):
     registration = policy(config)
-    require("ipxe" in dhcp.get("bootRules", {}), "注册服务需要 iPXE 启动规则")
     require(registration.products, "products 不能为空")
     scripts = [registration.initialScript, registration.maintenanceScript]
     scripts.extend(item.script for item in registration.products.values())

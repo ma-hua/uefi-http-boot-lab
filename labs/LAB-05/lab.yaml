@@ -14,14 +14,12 @@ platform:
 network:
   dhcp:
     matches:
+      pxe: {vendorClass: PXEClient}
       ipxe: {userClass: iPXE}
       x64: {clientArch: 7}
-    bootTags:
-      ipxe: [ipxe]
-      pxe: [pxe, x64, "!ipxe"]
     bootRules:
-      ipxe: entry.ipxe
-      pxe: snponly.efi
+      - {tags: [ipxe], file: http://192.0.2.1/entry.ipxe}
+      - {tags: [pxe, x64, "!ipxe"], file: snponly.efi, serverAddress: 192.0.2.1}
 
 publish:
   one.efi: {efi: src/one.c}

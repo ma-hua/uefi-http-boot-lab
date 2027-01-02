@@ -17,28 +17,23 @@ LABS = Path(__file__).resolve().parents[3] / "labs"
 class ResourceTests(unittest.TestCase):
     def test_ipxe_target_uses_declared_tags(self):
         data = read_yaml(LABS / "LAB-06/lab.yaml")
-        data["network"]["dhcp"]["bootTags"]["ipxe"] = ["ipxe"]
-        self.assertIn("dhcp-boot=tag:ipxe,http://192.0.2.1/preboot.efi",
-                      dhcp_config(resolve_config(data)).splitlines())
-        for resource in ("report-state.cfg", "undeclared"):
-            data["network"]["dhcp"]["bootRules"]["ipxe"] = resource
-            with self.assertRaisesRegex(ValueError, "iPXE"):
-                resolve_config(data)
+        data["network"]["dhcp"]["bootRules"][0]["tags"] = ["ipxe"]
+        for resource in ("preboot.efi", "report-state.cfg", "undeclared"):
+            data["network"]["dhcp"]["bootRules"][0]["file"] = f"http://192.0.2.1/{resource}"
+            self.assertIn(f"dhcp-boot=tag:ipxe,http://192.0.2.1/{resource}",
+                          dhcp_config(resolve_config(data).network).splitlines())
 
-    def test_bios_ipxe_rejects_efi(self):
+    def test_bios_client_does_not_restrict_ipxe_server_targets(self):
         data = read_yaml(LABS / "LAB-05/lab.yaml")
-        data["network"]["dhcp"]["bootRules"]["ipxe"] = "snponly.efi"
-        with self.assertRaisesRegex(ValueError, "SeaBIOS"):
-            resolve_config(data)
+        data["network"]["dhcp"]["bootRules"][0]["file"] = "http://192.0.2.1/snponly.efi"
+        self.assertIn("http://192.0.2.1/snponly.efi", dhcp_config(resolve_config(data).network))
 
     def test_rename_preserves_dispatch_and_changes_artifact_names(self):
         data, original = declaration(LABS / "LAB-02/lab.yaml")
         name = "edge-Node.01"
-        for table in (data["machines"], data["network"]["dhcp"]["bootFiles"]):
-            table[name] = table.pop("C1")
+        data["machines"][name] = data["machines"].pop("C1")
         lab = resolve_config(data)
-        self.assertCountEqual(dhcp_config(lab).splitlines(), dhcp_config(original).splitlines())
-        self.assertEqual(lab.entries[name], original.entries["C1"])
+        self.assertEqual(dhcp_config(lab.network), dhcp_config(original.network))
         self.assertIn("LAB-02-" + name, command(lab.spec, lab.selection(name), "vars.fd"))
         paths = {p.name for p, _, _ in boot_images(lab, Path("build"))}
         self.assertIn(name + "-pxe.fd", paths)
@@ -74,18 +69,17 @@ class ResourceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "冲突"):
             resolve_config(data)
 
-    def test_bios_pxe_requires_a_bios_loader(self):
+    def test_bios_pxe_loader_can_coexist_with_uefi_clients(self):
         data = read_yaml(LABS / "LAB-05/lab.yaml")
         del data["machines"]["C3"]
         data["machines"]["C2"]["bootOrder"] = ["pxe"]
         data["publish"]["legacy"] = {"biosPxe": "optional/loader"}
-        data["network"]["dhcp"]["bootRules"]["pxe"] = "legacy"
+        data["network"]["dhcp"]["bootRules"][1]["file"] = "legacy"
         lab = resolve_config(data)
-        self.assertEqual(lab.entries["C2"]["pxe"].filename, "legacy")
+        self.assertIn("legacy,,192.0.2.1", dhcp_config(lab.network))
         self.assertTrue(lab.assets["legacy"].copy_verbatim)
         data["machines"]["C1"]["bootOrder"].append("pxe")
-        with self.assertRaisesRegex(ValueError, "C1"):
-            resolve_config(data)
+        self.assertEqual(dhcp_config(lab.network), dhcp_config(resolve_config(data).network))
 
     def test_model_never_executes_experiment_code(self):
         with patch("subprocess.run", side_effect=AssertionError):

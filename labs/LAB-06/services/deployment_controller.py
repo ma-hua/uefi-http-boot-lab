@@ -44,9 +44,8 @@ def load_deployment_manifest() -> DeploymentManifest:
     return manifest
 
 
-def validate(config, machines, dhcp, assets):
+def validate(config, machines, assets):
     manifest = load_deployment_manifest()
-    require("ipxe" in dhcp["bootRules"], "缺少 iPXE 入口")
     require(assets.get("preboot.efi") == "grub", "缺少通用启动前代理")
     for machine in machines.values():
         identity = machine["smbios"]

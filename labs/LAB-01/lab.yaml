@@ -2,7 +2,8 @@
 lab: LAB-01
 network:
   dhcp:
-    bootFiles: {}  # 不按 MAC 分组，不发启动文件
+    matches: {}
+    bootRules: []  # 仅分配地址
 
 publish:
   one.efi: {efi: src/one.c}

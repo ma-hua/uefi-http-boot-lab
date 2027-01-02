@@ -40,7 +40,6 @@ def validate(lab: ResolvedLab, data: dict, root: Path = Path(".")):
         hook(lab.spec, "validate", {
             "needs_renderer": any(a.renderer for a in lab.assets.values()),
             "machines": data["machines"],
-            "dhcp": data["network"]["dhcp"],
             "assets": {name: asset.kind for name, asset in lab.assets.items()},
         }, root)
 

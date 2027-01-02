@@ -5,8 +5,8 @@ from pathlib import Path
 from typing import Literal
 from uuid import UUID
 
-from config.declarations import (BiosPxe, BlankDisk, BootMode, CapabilityDhcp, CloneDisk, DhcpMode, Efi, File, Grub, GrubConfig,
-                          GrubDisk, Ipxe, Lab, Machine, Network, Ovmf, PerMachineDhcp, Platform, PrebuiltEfi,
+from config.declarations import (BiosPxe, BlankDisk, BootMode, CloneDisk, Efi, File, Grub, GrubConfig,
+                          GrubDisk, Ipxe, Lab, Machine, Network, Ovmf, Platform, PrebuiltEfi,
                           Recipe, SeaBios, StaticIpv4, Storage)
 from config.schema import require
 
@@ -18,10 +18,6 @@ class Asset:
     directory: str
     renderer: Literal["service"] | None = None
     modules: tuple[str, ...] = ()
-
-    @property
-    def efi_bootable(self) -> bool:
-        return self.kind in ("efi", "grub", "prebuiltEfi")
 
     @property
     def requires_grub(self) -> bool:
@@ -102,27 +98,11 @@ class NetworkPlan:
     interface: IPv4Interface
     pool: tuple[IPv4Address, IPv4Address]
     endpoint: str
-    modes: list[DhcpMode]
 
     def dnsmasq_enabled(self, no_dhcp: bool) -> bool:
         # TFTP 与 DHCP 由同一个进程提供。
         return self.spec.dhcp.enabled and not no_dhcp
 
-    @property
-    def requires_tftp(self) -> bool:
-        return "pxe" in self.modes
-
-    def url(self, mode: BootMode, filename: str) -> str:
-        if mode == "pxe":
-            return f"tftp://{self.interface.ip}/{filename}"
-        return f"http://{self.endpoint}/{filename}"
-
-    @property
-    def ipxe_url(self) -> str | None:
-        dhcp = self.spec.dhcp
-        if isinstance(dhcp, CapabilityDhcp) and "ipxe" in dhcp.bootRules:
-            return self.url("ipxe", dhcp.bootRules["ipxe"])
-        return None
 
 
 def resolve_network(net: Network) -> NetworkPlan:
@@ -136,54 +116,16 @@ def resolve_network(net: Network) -> NetworkPlan:
             and subnet.network_address < iface.ip < subnet.broadcast_address
             and not start <= iface.ip <= end, "地址池越界或包含服务器地址")
     for tag, match in dhcp.matches.items():
-        fields = (match.vendorClass, match.userClass, match.clientArch)
+        fields = (match.mac, match.vendorClass, match.userClass, match.clientArch)
         require(sum(value is not None for value in fields) == 1, f"DHCP 标签 {tag} 必须指定一个匹配条件")
-    for mode, tags in dhcp.bootTags.items():
-        names = {tag.removeprefix("!") for tag in tags}
-        require(tags and len(names) == len(tags) and names <= dhcp.matches.keys(),
-                f"bootTags.{mode} 需要已声明且不重复的标签")
-    modes: list[DhcpMode]
-    if isinstance(dhcp, CapabilityDhcp):
-        require(dhcp.enabled and dhcp.bootRules, "bootRules 不能为空且要求启用 DHCP")
-        modes = list(dhcp.bootRules)
-    else:
-        require(dhcp.enabled or not dhcp.bootFiles, "关闭 DHCP 后不能指定启动文件")
-        require((dhcp.macTags or {}).keys() <= dhcp.bootFiles.keys(), "macTags 指向未知启动规则")
-        modes = list(dict.fromkeys(mode for files in dhcp.bootFiles.values() for mode in files))
-    require(set(modes) <= dhcp.bootTags.keys(), "DHCP 启动文件缺少 bootTags")
-    return NetworkPlan(net, iface, (start, end), endpoint, modes)
-
-
-def check_target(assets: dict[str, Asset], mode: BootMode, filename: str):
-    target = assets.get(filename)
-    if mode == "ipxe":
-        require(target and (target.kind == "ipxe" or target.efi_bootable),
-                f"iPXE 需要脚本或可启动 EFI 资源 {filename}")
-    elif mode == "pxe":
-        require(target and (target.efi_bootable or target.kind == "biosPxe"),
-                f"PXE 缺少 EFI 或 BIOS 网络加载器 {filename}")
-    else:
-        require(target and target.efi_bootable, f"{mode} 缺少可启动的 EFI 资源 {filename}")
-
-
-def check_policy(lab: Lab, assets: dict[str, Asset]):
-    dhcp = lab.network.dhcp
-    if isinstance(dhcp, PerMachineDhcp):
-        require(dhcp.bootFiles.keys() <= lab.machines.keys(), "DHCP 指向未知机器")
-        tags = {dhcp.mac_tag(name, lab.machines[name].nic.mac) for name in dhcp.bootFiles}
-        require(len(tags) == len(dhcp.bootFiles) and tags.isdisjoint(dhcp.matches),
-                "DHCP MAC 标签不能重复或与匹配标签冲突")
-    else:
-        # 全局规则也可能服务于固件启动后的请求，不能只检查机器的首阶段入口。
-        for mode, filename in dhcp.bootRules.items():
-            check_target(assets, mode, filename)
-
-
-@dataclass(frozen=True)
-class BootEntry:
-    number: int | None
-    url: str
-    filename: str
+    require(dhcp.enabled or not dhcp.bootRules, "关闭 DHCP 后不能指定启动文件")
+    for index, rule in enumerate(dhcp.bootRules):
+        if rule.serverAddress is not None:
+            IPv4Address(rule.serverAddress)
+        names = {tag.removeprefix("!") for tag in rule.tags}
+        require(names and len(names) == len(rule.tags) and names <= dhcp.matches.keys(),
+                f"bootRules[{index}].tags 需要已声明且不重复的标签")
+    return NetworkPlan(net, iface, (start, end), endpoint)
 
 
 @dataclass(frozen=True)
@@ -204,7 +146,6 @@ class ResolvedLab:
     network: NetworkPlan
     assets: dict[str, Asset]
     disks: dict[str, DiskImage]
-    entries: dict[str, dict[BootMode, BootEntry]]
 
     def selection(self, name: str, first: BootMode | None = None, disk: str | None = None) -> Selection:
         require(name in self.spec.machines, f"未知机器 {name}")
@@ -215,7 +156,7 @@ class ResolvedLab:
         return Selection(name, self.spec.platform_for(name), order, disk)
 
 
-def boot_entries(name: str, machine: Machine, net: NetworkPlan, assets: dict[str, Asset]) -> dict[BootMode, BootEntry]:
+def check_boot_order(name: str, machine: Machine):
     order = machine.bootOrder
     require(order and len(order) == len(set(order)), name + " 启动顺序错误")
     bios = isinstance(machine.firmware, SeaBios)
@@ -226,37 +167,10 @@ def boot_entries(name: str, machine: Machine, net: NetworkPlan, assets: dict[str
         require("ipxe" not in order, name + " OVMF 不能直接使用 iPXE 启动项")
     require(("uri" in order) == (machine.httpBoot is not None),
             f"machines.{name}.httpBoot 与 uri 启动项不对应")
-    dhcp = net.spec.dhcp
-    expected = set(order) - {"uri"}
-    if isinstance(dhcp, CapabilityDhcp):
-        files = dhcp.bootRules
-        require(expected <= files.keys(), name + " 缺少对应的 DHCP bootRules")
-    else:
-        files = dhcp.bootFiles.get(name, {})
-        require((name in dhcp.bootFiles) == bool(expected) and set(files) == expected,
-                name + " DHCP 文件与启动项不对应")
-
-    entries = {}
-    for mode, number in boot_ids(machine).items():
-        if mode == "uri":
-            url = machine.httpBoot.url
-            prefix = net.url(mode, "")
-            require(url.startswith(prefix), f"{name} 固件 URL 未指向本实验服务器 {url}")
-            filename = url.removeprefix(prefix)
-        else:
-            filename = files[mode]
-            url = net.url(mode, filename)
-        # 按能力分派的资源已经在 check_policy 中统一验证。
-        if mode == "uri" or isinstance(dhcp, PerMachineDhcp):
-            check_target(assets, mode, filename)
-        if bios and mode == "ipxe":
-            require(not assets[filename].efi_bootable,
-                    f"machines.{name} SeaBIOS iPXE 不能执行 EFI {filename}")
-        if mode == "pxe":
-            require((assets[filename].kind == "biosPxe") == bios,
-                    f"machines.{name} PXE 加载器 {filename} 与固件不匹配")
-        entries[mode] = BootEntry(None if bios else number, url, filename)
-    return entries
+    if machine.httpBoot:
+        url = machine.httpBoot.url
+        require(url and url.isascii() and "\0" not in url,
+                f"machines.{name}.httpBoot.url 需要非空且不含 NUL 的 ASCII 字符串")
 
 
 def check_machine(name: str, machine: Machine, platform: Platform, disks: dict[str, DiskImage]):
@@ -328,16 +242,14 @@ def check_interfaces(machines: dict[str, Machine], net: NetworkPlan):
 
 def resolve(lab: Lab) -> ResolvedLab:
     require(lab.hostUser != "root", "客户机应由普通用户运行")
-    require(lab.publish and lab.machines, "publish 和 machines 不能为空")
+    require(lab.machines, "machines 不能为空")
     assets = {name: asset(recipe) for name, recipe in lab.publish.items()}
     for name, item in assets.items():
         require(not item.renderer or lab.services, f"{name} 的 renderer 需要声明 services.http")
     disks = disk_images(lab.storage)
     network = resolve_network(lab.network)
-    check_policy(lab, assets)
     check_interfaces(lab.machines, network)
-    entries = {}
     for name, machine in lab.machines.items():
         check_machine(name, machine, lab.platform_for(name), disks)
-        entries[name] = boot_entries(name, machine, network, assets)
-    return ResolvedLab(lab, network, assets, disks, entries)
+        check_boot_order(name, machine)
+    return ResolvedLab(lab, network, assets, disks)

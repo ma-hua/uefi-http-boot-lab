@@ -33,6 +33,7 @@ def render_ipxe(lab: ResolvedLab, asset: Asset) -> str:
 
 
 def publish(lab: ResolvedLab, www: Path, temp: Path):
+    www.mkdir(parents=True, exist_ok=True)
     for name, asset in lab.assets.items():
         dest = www / name
         dest.parent.mkdir(parents=True, exist_ok=True)

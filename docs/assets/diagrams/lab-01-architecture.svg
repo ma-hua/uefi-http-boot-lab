@@ -8,7 +8,7 @@
 </g>
 <rect x="950" y="216" width="870" height="142" rx="13" fill="#e2f3ef" stroke="#a9cec4" stroke-width="2.5"/>
 <text x="105" y="260" font-size="30" font-weight="700" fill="#103441" text-anchor="start">DHCP · UDP 67</text>
-<text x="105" y="304" font-size="27" font-weight="400" fill="#103441" text-anchor="start">Address allocation only · bootFiles: {}</text>
+<text x="105" y="304" font-size="27" font-weight="400" fill="#103441" text-anchor="start">Address allocation only · bootRules: []</text>
 <text x="105" y="335" font-size="20" font-weight="400" fill="#51727e" text-anchor="start">Run enabled or disabled</text>
 <text x="975" y="260" font-size="30" font-weight="700" fill="#006d65" text-anchor="start">HTTP · TCP 80</text>
 <text x="975" y="304" font-size="27" font-weight="700" fill="#006d65" text-anchor="start">/one.efi   /two.efi   /three.efi</text>
