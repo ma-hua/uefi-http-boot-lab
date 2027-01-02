@@ -63,7 +63,7 @@ def build(cfg: ResolvedLab, effective_yaml: str):
         for path, template, records in boot_images(cfg, folder):
             require(not path.exists(), f"固件变量输出路径冲突 {path}")
             varstore.write(template, path, records)
-        (folder / "dhcp.conf").write_text(dhcp_config(cfg))
+        (folder / "dhcp.conf").write_text(dhcp_config(cfg.network))
         subprocess.run(["dnsmasq", "--test", "-C", folder / "dhcp.conf"], check=True)
         require(before == inputs(cfg), "构建期间输入发生变化，请重新构建")
         manifest = dict(inputs=before, outputs=outputs(folder))
@@ -84,7 +84,7 @@ def check(cfg: ResolvedLab, readback=False):
     require(path.is_file(), "请先执行 bash lab.sh build")
     manifest = yaml.safe_load(path.read_text())
     require(inputs(cfg) == manifest["inputs"], "声明、源码或资源已变化，请重新构建")
-    require(dhcp_config(cfg) == (OUT / "dhcp.conf").read_text(), "DHCP 配置与声明不符")
+    require(dhcp_config(cfg.network) == (OUT / "dhcp.conf").read_text(), "DHCP 配置与声明不符")
     require(outputs(OUT) == manifest["outputs"], "构建产物缺失、被修改或存在多余文件，请重新构建")
     if readback:
         for image, _, records in boot_images(cfg, OUT):

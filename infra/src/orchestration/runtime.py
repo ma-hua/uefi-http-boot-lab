@@ -88,9 +88,8 @@ def serve(lab: ResolvedLab, args):
             ports.add(67)  # DHCP server
             dns = ["dnsmasq", "-d", "-C", str((session / "dhcp.conf").resolve()), "--user=" + host,
                    "--dhcp-leasefile=" + str((session / "leases").resolve())]
-            if lab.network.requires_tftp:
-                ports.add(69)  # TFTP
-                dns.append("--tftp-root=" + str(Path("build/www").resolve()))
+            ports.add(69)  # TFTP
+            dns.append("--tftp-root=" + str(Path("build/www").resolve()))
             launch("dhcp", dns)
         http_args = [str(lab.network.interface.ip), host, str(net.httpPort)]
         if cfg.services:

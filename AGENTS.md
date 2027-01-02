@@ -20,13 +20,15 @@ Each configuration setting should have a clear, independent meaning. Trace it fr
 
 For example, NIC IPv4 Configuration and HTTP Boot IPv4 Configuration are separate firmware settings. Declare and apply them independently, even when their current values are identical.
 
-## 4. Is there a more direct implementation?
+## 4. Does this logic need to exist?
 
-Identify the concrete problem each new abstraction, configuration setting, function, or dependency solves. Do not merge distinct responsibilities just to eliminate duplication, build a framework for hypothetical future needs, or hide design problems behind compatibility layers or special cases.
+Every configuration field, abstraction, function, dependency, conditional branch, and automatic inference must serve a current need or satisfy a technical constraint. Do not build for hypothetical requirements.
+
+When reviewing existing logic, first ask what would happen if you removed it. If removal preserves required functionality and the meaning of the experiment while respecting technical constraints, delete it. Only then consider how to simplify what remains.
+
+**Eliminate the problem before optimizing the code that solves it.** If the design itself creates the complexity, revisit that design before adding workarounds, compatibility layers, or special cases. Keep distinct responsibilities separate even when that means some repetition.
 
 If the current experiment only needs MAC address matching, Infra can implement just that capability. The Lab explicitly declares the match conditions. Extend the declarations and implementation when an experiment needs another matching method.
-
-The framework provides capabilities. Each experiment chooses its policy. Infra can implement only what current experiments need, without designing a general-purpose rule engine for every DHCP feature up front. It must leave the choice of which capabilities to use to the experimenter.
 
 ## 5. Does automation hide the technical variables under investigation?
 

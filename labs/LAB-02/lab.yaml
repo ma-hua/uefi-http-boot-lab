@@ -2,9 +2,13 @@
 lab: LAB-02
 network:
   dhcp:
-    bootFiles:
-      C1: {http: http.efi, pxe: pxe.efi}
-      C2: {http: http.efi, pxe: pxe.efi}
+    noOverride: true
+    matches:
+      web: {vendorClass: HTTPClient, forceOptions: {60: HTTPClient}}
+      pxe: {vendorClass: PXEClient}
+    bootRules:
+      - {tags: [web], file: http://192.0.2.1/http.efi}
+      - {tags: [pxe], file: pxe.efi, serverAddress: 192.0.2.1}
 
 publish:
   uri.efi: {efi: src/uri.c}

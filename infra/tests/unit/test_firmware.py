@@ -23,6 +23,16 @@ IP6_GUID = "937fe521-95ae-4d1a-8929-48bcd90ad31a"
 
 
 class FirmwareTests(unittest.TestCase):
+    def test_uri_is_encoded_independently_of_local_server(self):
+        data, original = declaration(LABS / "LAB-01/lab.yaml")
+        url = "http://192.0.2.42:8080/missing.efi"
+        data["machines"]["C1"]["httpBoot"]["url"] = url
+        lab = resolve_config(data)
+        self.assertEqual(lab.assets, original.assets)
+        self.assertEqual(lab.network, original.network)
+        option = firmware.network_option(lab.spec.lab, lab.spec.machines["C1"], "uri")
+        self.assertIn(url.encode() + b"\0", option)
+
     def test_lab01_ipv4_declarations_and_nic_records(self):
         lab = declaration(LABS / "LAB-01/lab.yaml")[1]
         for name, address, uri_static in (("C1", None, False), ("C2", "192.0.2.12", False),

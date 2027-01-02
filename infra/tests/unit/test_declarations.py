@@ -8,10 +8,10 @@ import yaml
 
 from config.declarations import CloneDisk, GrubDisk, Lab, Storage
 from config.model import expand, read_yaml, resolve_config
-from providers.network import dhcp_config, render_dhcp
+from providers.network import dhcp_config
 from providers.qemu import command
 from providers.service import hook, validate
-from config.resolve import disk_images, resolve
+from config.resolve import boot_ids, disk_images, resolve
 from config.schema import Loader, bind
 
 LABS = Path(__file__).resolve().parents[3] / "labs"
@@ -133,8 +133,7 @@ class DeclarationTests(unittest.TestCase):
     def test_publish_interpretation(self):
         lab = resolve(bind(Lab, declaration("LAB-04")))
         self.assertTrue(lab.assets["grub.cfg"].requires_grub)
-        self.assertFalse(lab.assets["grub.cfg"].efi_bootable)
-        self.assertTrue(lab.assets["grubx64.efi"].efi_bootable)
+        self.assertEqual(lab.assets["grubx64.efi"].kind, "grub")
         mixed = resolve(bind(Lab, declaration("LAB-05")))
         self.assertEqual(mixed.assets["snponly.efi"].kind, "prebuiltEfi")
         self.assertTrue(mixed.assets["snponly.efi"].copy_verbatim)
@@ -143,24 +142,20 @@ class DeclarationTests(unittest.TestCase):
 
     def test_boot_targets_and_overrides(self):
         lab = resolve(bind(Lab, declaration("LAB-02")))
-        self.assertTrue(lab.network.requires_tftp)
-        self.assertIn("enable-tftp", dhcp_config(lab))
-        with self.assertRaisesRegex(ValueError, "按 MAC"):
-            render_dhcp(lab.network, {})
+        self.assertIn("enable-tftp", dhcp_config(lab.network))
         selected = lab.selection("C1", "pxe")
         self.assertEqual(selected.order, ["pxe", "uri", "http"])
         self.assertIsNone(selected.disk)
-        self.assertEqual(lab.entries["C1"]["pxe"].number, 0x102)
-        self.assertEqual(lab.entries["C1"]["uri"].filename, "uri.efi")
-        self.assertEqual(lab.entries["C1"]["http"].filename, "http.efi")
-        self.assertEqual(lab.entries["C1"]["pxe"].filename, "pxe.efi")
+        machine = lab.spec.machines["C1"]
+        self.assertEqual(boot_ids(machine)["pxe"], 0x102)
+        self.assertEqual(machine.httpBoot.url, "http://192.0.2.1/uri.efi")
         with self.assertRaises(ValueError):
             lab.selection("C1", None, "missing")
 
     def test_dhcp_without_boot_files(self):
         lab = resolve(bind(Lab, declaration("LAB-04B")))
-        self.assertFalse(lab.network.requires_tftp)
-        self.assertNotIn("dhcp-boot", dhcp_config(lab))
+        self.assertIn("enable-tftp", dhcp_config(lab.network))
+        self.assertNotIn("dhcp-boot", dhcp_config(lab.network))
 
     def test_ipv4_requires_explicit_mode_and_matching_parameters(self):
         for owner in ("nic", "httpBoot"):
@@ -231,10 +226,29 @@ class DeclarationTests(unittest.TestCase):
                     ValueError, rf"machines\.C3\.nic\.ipv4\.{key}"):
                 resolve(bind(Lab, data))
 
-    def test_reject_non_bootable_reference(self):
+    def test_dhcp_targets_are_independent_of_publication(self):
         data = declaration("LAB-04")
-        data["network"]["dhcp"]["bootFiles"]["C1"]["http"] = "grub.cfg"
-        with self.assertRaisesRegex(ValueError, "EFI"):
+        original = resolve(bind(Lab, data))
+        for filename in ("grub.cfg", "missing.efi"):
+            with self.subTest(filename=filename):
+                data["network"]["dhcp"]["bootRules"][0]["file"] = f"http://192.0.2.1/{filename}"
+                lab = resolve(bind(Lab, data))
+                self.assertEqual(lab.assets, original.assets)
+                self.assertIn(f"dhcp-boot=tag:web,http://192.0.2.1/{filename}",
+                              dhcp_config(lab.network).splitlines())
+
+    def test_explicit_boot_targets(self):
+        data = declaration("LAB-02")
+        web, pxe = data["network"]["dhcp"]["bootRules"]
+        web["file"] = "http://192.0.2.99:8080/path/missing.efi"
+        pxe["serverAddress"] = "192.0.2.77"
+        lines = dhcp_config(resolve(bind(Lab, data)).network).splitlines()
+        self.assertIn("dhcp-boot=tag:web,http://192.0.2.99:8080/path/missing.efi", lines)
+        self.assertIn("dhcp-boot=tag:pxe,pxe.efi,,192.0.2.77", lines)
+        del pxe["serverAddress"]
+        self.assertIn("dhcp-boot=tag:pxe,pxe.efi", dhcp_config(resolve(bind(Lab, data)).network).splitlines())
+        web["mode"] = "http"
+        with self.assertRaisesRegex(ValueError, "mode"):
             resolve(bind(Lab, data))
 
     def test_capability_dispatch(self):
@@ -242,17 +256,10 @@ class DeclarationTests(unittest.TestCase):
         data["network"]["httpPort"] = 8080
         data["machines"]["C1"]["httpBoot"]["url"] = "http://192.0.2.1:8080/one.efi"
         lab = resolve(bind(Lab, data))
-        self.assertTrue(lab.network.requires_tftp)
-        self.assertIsNone(lab.entries["C2"]["ipxe"].number)
-        self.assertEqual(lab.entries["C3"]["pxe"].url, "tftp://192.0.2.1/snponly.efi")
-        self.assertEqual(lab.network.ipxe_url, "http://192.0.2.1:8080/entry.ipxe")
-        self.assertEqual(lab.entries["C2"]["ipxe"].url, lab.network.ipxe_url)
-        self.assertIn(lab.network.ipxe_url, dhcp_config(lab))
-        self.assertEqual(render_dhcp(lab.network, {}), dhcp_config(lab))
-        self.assertEqual(set(lab.entries["C3"]), {"pxe"})
+        self.assertEqual(lab.selection("C2").order, ["ipxe"])
+        self.assertEqual(lab.selection("C3").order, ["pxe"])
+        self.assertIn("dhcp-boot=tag:ipxe,http://192.0.2.1/entry.ipxe", dhcp_config(lab.network))
         for name in ("C1", "C999"):
-            with self.subTest(machine=name), self.assertRaises(KeyError):
-                _ = lab.entries[name]["ipxe"]
             with self.assertRaises(ValueError):
                 lab.selection(name, "ipxe")
 
@@ -283,7 +290,7 @@ class DeclarationTests(unittest.TestCase):
 
     def test_bios_cannot_use_uefi_entry(self):
         data = declaration("LAB-05")
-        data["machines"]["C2"]["bootOrder"] = ["pxe"]
+        data["machines"]["C2"]["bootOrder"] = ["http"]
         with self.assertRaisesRegex(ValueError, "C2"):
             resolve(bind(Lab, data))
 
@@ -338,29 +345,30 @@ class DeclarationTests(unittest.TestCase):
         data = declaration("LAB-05")
         dhcp = data["network"]["dhcp"]
         dhcp["matches"] = {"stage2": {"userClass": "Custom"}, "efi": {"clientArch": 9}}
-        dhcp["bootTags"] = {"ipxe": ["stage2"], "pxe": ["efi", "!stage2"]}
-        dhcp["bootRules"] = {"pxe": "one.efi", "ipxe": "default.ipxe"}
+        dhcp["bootRules"] = [
+            {"tags": ["efi", "!stage2"], "serverAddress": "192.0.2.1", "file": "one.efi"},
+            {"tags": ["stage2"], "file": "http://192.0.2.1/default.ipxe"},
+        ]
         lab = resolve(bind(Lab, data))
-        lines = dhcp_config(lab).splitlines()
+        lines = dhcp_config(lab.network).splitlines()
         self.assertIn("dhcp-userclass=set:stage2,Custom", lines)
         self.assertIn("dhcp-match=set:efi,option:client-arch,9", lines)
         self.assertEqual([line for line in lines if line.startswith("dhcp-boot=")], [
             "dhcp-boot=tag:efi,tag:!stage2,one.efi,,192.0.2.1",
             "dhcp-boot=tag:stage2,http://192.0.2.1/default.ipxe"])
-        self.assertEqual(lab.entries["C3"]["pxe"].filename, "one.efi")
-        del data["machines"]["C3"], dhcp["bootRules"]["pxe"]
+        del dhcp["bootRules"][0]
         lab = resolve(bind(Lab, data))
-        self.assertFalse(lab.network.requires_tftp)
-        self.assertNotIn("enable-tftp", dhcp_config(lab))
-        self.assertNotIn("client-arch", dhcp_config(lab))
+        self.assertIn("enable-tftp", dhcp_config(lab.network))
+        self.assertIn("client-arch", dhcp_config(lab.network))
 
     def test_mac_tags_and_options(self):
         data = declaration("LAB-03")
         dhcp = data["network"]["dhcp"]
-        dhcp.update(macTags={"C1": "desk"}, logDhcp=False, suppressOptions=[6])
-        dhcp["matches"]["custom"] = {"vendorClass": "Boot", "forceOptions": {60: "Custom"}}
-        dhcp["bootTags"]["http"] = ["custom"]
-        lines = dhcp_config(resolve(bind(Lab, data))).splitlines()
+        dhcp.update(noOverride=False, logDhcp=False, suppressOptions=[6])
+        dhcp["matches"] = {"desk": {"mac": "52:54:00:42:00:01"},
+                           "custom": {"vendorClass": "Boot", "forceOptions": {60: "Custom"}}}
+        dhcp["bootRules"][0]["tags"] = ["custom", "desk"]
+        lines = dhcp_config(resolve(bind(Lab, data)).network).splitlines()
         self.assertIn("dhcp-mac=set:desk,52:54:00:42:00:01", lines)
         self.assertIn("dhcp-vendorclass=set:custom,Boot", lines)
         self.assertIn("dhcp-option-force=tag:custom,60,Custom", lines)
@@ -368,23 +376,56 @@ class DeclarationTests(unittest.TestCase):
         self.assertNotIn("dhcp-no-override", lines)
         self.assertNotIn("dhcp-option=3", lines)
         self.assertNotIn("log-dhcp", lines)
-        dhcp["macTags"]["C1"] = "custom"
-        with self.assertRaisesRegex(ValueError, "MAC"):
+        dhcp["matches"]["desk"]["mac"] = "invalid"
+        with self.assertRaisesRegex(ValueError, "mac"):
             resolve(bind(Lab, data))
+
+    def test_client_and_server_mac_are_independent(self):
+        data = declaration("LAB-03")
+        dhcp = data["network"]["dhcp"]
+        dhcp["matches"]["desk"] = {"mac": "52:54:00:42:00:01"}
+        dhcp["bootRules"][0]["tags"].append("desk")
+        original = resolve_config(data)
+        data["machines"]["C1"]["nic"]["mac"] = "52:54:00:42:00:99"
+        changed = resolve_config(data)
+        self.assertEqual(dhcp_config(original.network), dhcp_config(changed.network))
+        self.assertNotEqual(original.spec.machines, changed.spec.machines)
+
+        dhcp["matches"]["desk"]["mac"] = "52:54:00:42:00:55"
+        remote = resolve_config(data)
+        self.assertIn("dhcp-mac=set:desk,52:54:00:42:00:55", dhcp_config(remote.network))
+        self.assertEqual(command(changed.spec, changed.selection("C1"), "vars.fd"),
+                         command(remote.spec, remote.selection("C1"), "vars.fd"))
+
+    def test_two_http_rules_can_target_different_files(self):
+        data = declaration("LAB-02")
+        dhcp = data["network"]["dhcp"]
+        dhcp["matches"]["first"] = {"mac": "52:54:00:42:00:01"}
+        dhcp["matches"]["second"] = {"mac": "52:54:00:42:00:02"}
+        dhcp["bootRules"] = [
+            {"tags": ["web", "first"], "file": "http://192.0.2.1/http.efi"},
+            {"tags": ["web", "second"], "file": "http://192.0.2.1/uri.efi"},
+        ]
+        lab = resolve_config(data)
+        lines = dhcp_config(lab.network).splitlines()
+        self.assertIn("dhcp-boot=tag:web,tag:first,http://192.0.2.1/http.efi", lines)
+        self.assertIn("dhcp-boot=tag:web,tag:second,http://192.0.2.1/uri.efi", lines)
+        self.assertIn("pxe", lab.selection("C1").order)
+        self.assertIn("enable-tftp", lines)
 
     def test_invalid_dhcp_matches(self):
         data = declaration("LAB-05")
         dhcp = data["network"]["dhcp"]
         for tags in ([], ["missing"], ["pxe", "!pxe"], ["!unknown"]):
-            dhcp["bootTags"]["pxe"] = tags
-            with self.subTest(tags=tags), self.assertRaisesRegex(ValueError, "bootTags"):
+            dhcp["bootRules"][1]["tags"] = tags
+            with self.subTest(tags=tags), self.assertRaisesRegex(ValueError, "bootRules"):
                 resolve(bind(Lab, data))
-        dhcp["bootTags"]["pxe"] = ["x64"]
+        dhcp["bootRules"][1]["tags"] = ["x64"]
         dhcp["matches"]["x64"]["userClass"] = "other"
         with self.assertRaisesRegex(ValueError, "x64"):
             resolve(bind(Lab, data))
 
-    def test_dhcp_policy_is_exclusive(self):
+    def test_boot_rules_required_and_legacy_fields_rejected(self):
         data = declaration("LAB-05")
         dhcp = data["network"]["dhcp"]
         dhcp["bootFiles"] = {}

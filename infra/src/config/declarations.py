@@ -61,18 +61,25 @@ class PlatformOverrides:
     reboot: bool | None = None
 
 
-DhcpMode = Literal["http", "pxe", "ipxe"]
+MacAddress = Annotated[str, r"([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}"]
 OptionCode = Annotated[int, range(1, 255)]
 TagCondition = Annotated[str, r"!?[A-Za-z0-9_-]+"]
 
 
 @dataclass(frozen=True)
 class DhcpMatch:
+    mac: MacAddress | None = None
     vendorClass: Token | None = None
     userClass: Token | None = None
     clientArch: Annotated[int, range(65536)] | None = None
-    noOverride: bool = False
     forceOptions: dict[OptionCode, Token] | None = None
+
+
+@dataclass(frozen=True)
+class BootRule:
+    tags: list[TagCondition]
+    file: Annotated[str, r"[^\s,\x00]+"]
+    serverAddress: str | None = None
 
 
 @dataclass(frozen=True)
@@ -83,21 +90,8 @@ class Dhcp:
     logDhcp: bool
     suppressOptions: list[OptionCode]
     matches: dict[Name, DhcpMatch]
-    bootTags: dict[DhcpMode, list[TagCondition]]
-
-
-@dataclass(frozen=True)
-class CapabilityDhcp(Dhcp):
-    bootRules: dict[DhcpMode, RelativePath]
-
-
-@dataclass(frozen=True)
-class PerMachineDhcp(Dhcp):
-    bootFiles: dict[ResourceName, dict[DhcpMode, RelativePath]]
-    macTags: dict[ResourceName, Name] | None = None
-
-    def mac_tag(self, name: str, mac: str) -> str:
-        return (self.macTags or {}).get(name, "mac-" + mac.replace(":", "").lower())
+    bootRules: list[BootRule]
+    noOverride: bool = False
 
 
 @dataclass(frozen=True)
@@ -105,7 +99,7 @@ class Network:
     bridge: DeviceName
     address: str
     httpPort: Annotated[int, range(1, 65536)]
-    dhcp: CapabilityDhcp | PerMachineDhcp
+    dhcp: Dhcp
 
 
 @dataclass(frozen=True)
@@ -133,7 +127,7 @@ class HttpBoot:
 class Nic:
     model: Literal["virtio-net-pci", "e1000"]
     tap: DeviceName
-    mac: Annotated[str, r"([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}"]
+    mac: MacAddress
     pciSlot: Annotated[int, range(1, 31)]
     ipv4: Ipv4Config
     rom: RelativePath | None

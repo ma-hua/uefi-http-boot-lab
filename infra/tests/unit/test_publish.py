@@ -32,7 +32,7 @@ class PublishingTests(unittest.TestCase):
             Path(name).write_bytes(b"fixture\x00" + name.encode())
         self.data = expand(common, {
             "lab": "example",
-            "network": {"dhcp": {"bootFiles": {}}},
+            "network": {"dhcp": {"matches": {}, "bootRules": []}},
             "machines": {"C1": {"nic": {"tap": "tap1", "mac": "52:54:00:00:00:01", "ipv4": {"mode": "dhcp"}},
                                 "bootOrder": ["uri"], "httpBoot": {"url": "http://192.0.2.1/boot", "ipv4": {"mode": "dhcp"}}}},
             "publish": {"boot": {"prebuiltEfi": "optional/loader.efi"},
@@ -56,24 +56,12 @@ class PublishingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "找不到"):
             verify_sources(lab)
 
-    def test_file_suffix_never_grants_boot_capability(self):
-        machine = self.data["machines"]["C1"]
-        machine["httpBoot"]["url"] += ".efi"
-        self.data["publish"]["boot.efi"] = {"file": "optional/loader.efi"}
-        with self.assertRaisesRegex(ValueError, "EFI"):
-            resolve_config(self.data)
-        del machine["httpBoot"]
-        machine["bootOrder"] = ["pxe"]
-        for rule in ({"bootRules": {"pxe": "boot.efi"}}, {"bootFiles": {"C1": {"pxe": "boot.efi"}}}):
-            dhcp = self.data["network"]["dhcp"]
-            dhcp.pop("bootRules", None)
-            dhcp.pop("bootFiles", None)
-            dhcp.update(rule)
-            with self.assertRaisesRegex(ValueError, "EFI"):
-                resolve_config(self.data)
-            self.data["publish"]["boot.efi"] = {"prebuiltEfi": "optional/loader.efi"}
-            self.assertEqual(resolve_config(self.data).entries["C1"]["pxe"].filename, "boot.efi")
-            self.data["publish"]["boot.efi"] = {"file": "optional/loader.efi"}
+    def test_empty_publication_keeps_document_root(self):
+        self.data["publish"] = {}
+        lab = resolve_config(self.data)
+        verify_sources(lab)
+        publish(lab, Path("www"), Path("."))
+        self.assertEqual(list(Path("www").iterdir()), [])
 
     def test_invalid_scripts_fail_before_publication(self):
         lab = resolve_config(self.data)

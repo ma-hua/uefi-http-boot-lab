@@ -5,6 +5,7 @@ This project provides a reproducible UEFI HTTP Boot environment for exploring ho
 ## Getting started
 
 - [Quick Start](docs/quickstart/QuickStart.md) — Set up your environment on Windows with WSL2, then build and run a lab.
+- [Lab YAML field reference](docs/common/configuration.md) — Field meanings, accepted values, defaults, and constraints in `defaults.yaml` and `lab.yaml`.
 
 ## Lab manuals
 

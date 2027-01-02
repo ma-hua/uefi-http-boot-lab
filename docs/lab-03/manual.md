@@ -1,18 +1,78 @@
 # LAB-03 · EFI 检查设备身份
 
-在 Ubuntu 的仓库根目录运行命令。先按[快速开始](../quickstart/QuickStart.md)准备固件并设置 hostUser。构建后才能打开生成文件。需要排查启动问题时，可[查看 evidence](../common/evidence.md)。
+服务器错误地将为 Gamma 设备准备的 gamma.efi 下发给了 Delta 设备。
 
-当服务器给 Delta 下发 Gamma 的 EFI 程序，程序能否识别错配并停止？
+## 01　如何制造并识别错配
 
-## 01　启动路径与程序位置
+### 服务器如何选中 gamma.efi
 
-**图 1　C1 网络启动与 SMBIOS 序列号判断**
+[lab.yaml](../../labs/LAB-03/lab.yaml) 中，dnsmasq 给 Vendor Class 包含 `HTTPClient` 的请求打上 `web` 标签，并返回 `gamma.efi` 的下载地址。Delta 设备也会收到这个地址。
 
-![C1 网络启动与 SMBIOS 序列号判断](../assets/diagrams/lab-03-serial-check.png)
+```yaml
+network:
+  dhcp:
+    noOverride: true
+    matches:
+      web: {vendorClass: HTTPClient, forceOptions: {60: HTTPClient}}
+    bootRules:
+      - {tags: [web], file: http://192.0.2.1/gamma.efi}
 
-[C1 配置](../../labs/LAB-03/lab.yaml)
+publish:
+  gamma.efi: {efi: src/gamma.c}
+```
 
-源码：[src/gamma.c](../../labs/LAB-03/src/gamma.c) · [src/uefi.h](../../labs/LAB-03/src/uefi.h)
+`publish` 指定从 `src/gamma.c` 构建 `gamma.efi`。错配来自 `bootRules` 中的文件选择。构建后，可在 `labs/LAB-03/build/dhcp.conf` 中看到对应的 dnsmasq 配置（节选）。
+
+```ini
+dhcp-vendorclass=set:web,HTTPClient
+dhcp-option-force=tag:web,60,HTTPClient
+dhcp-boot=tag:web,http://192.0.2.1/gamma.efi
+```
+
+### 客户端如何声明自己的身份
+
+`C1` 是实验中的虚拟机名称。QEMU 根据 `smbios` 设置设备信息。启动后，`gamma.efi` 从本机读取序列号。
+
+```yaml
+machines:
+  C1:
+    bootOrder: [http]
+    smbios:
+      manufacturer: Lab
+      product: Delta
+      serial: DELTA-001
+      uuid: 51230000-1234-4123-8123-000000000001
+```
+
+### 引导程序如何判断
+
+[src/gamma.c](../../labs/LAB-03/src/gamma.c) 将授权序列号写在程序里。`entry()` 调用 `read_serial()`，通过 `EFI_SMBIOS_PROTOCOL` 读取本机 SMBIOS Type 1 记录中的序列号。程序只比较序列号，`product` 不参与判断。
+
+```c
+static const wchar_t expected[] = L"GAMMA-001";
+
+// 以下节选自 entry()
+if (!read_serial(system->BootServices, serial)) {
+    out->OutputString(out, L"<unavailable or invalid>\r\nDENY - SERIAL UNAVAILABLE\r\n");
+    hold();
+}
+
+out->OutputString(out, serial);
+
+unsigned i = 0;
+while (expected[i] && expected[i] == serial[i]) ++i;
+
+if (expected[i] == serial[i])
+    out->OutputString(out, L"\r\nALLOW - SERIAL MATCH\r\nNext stage: test marker only.\r\n");
+else
+    out->OutputString(out, L"\r\nDENY - SERIAL MISMATCH\r\nStopped before next stage.\r\n");
+
+hold();
+```
+
+如果序列号无法读取或无效，程序直接拒绝。读取成功后，程序逐字符比较，只有内容和长度完全一致才允许通过。
+
+本实验中，`DELTA-001` 和 `GAMMA-001` 的第一个字符就不同，因此程序输出 `DENY - SERIAL MISMATCH`。所有分支最终都会调用 [`hold()`](../../labs/LAB-03/src/uefi.h) 保留结果，即使匹配成功也只显示测试标记。
 
 ## 实验前准备
 
@@ -48,4 +108,10 @@ sudo bash labs/LAB-03/lab.sh C1
 
 在客户端终端按 Ctrl+A，松开后按 x 退出。在运行服务的终端按 Ctrl+C 停止服务。
 
-> 如需正向对照，只改 lab.yaml 的 machines.C1.smbios.serial 为 GAMMA-001，重新构建后启动。预期显示 ALLOW · SERIAL MATCH。结束后还原序列号并重建。模拟序列号可修改，不能单独用于身份认证。
+### 对照实验：只改 SMBIOS 序列号
+
+将 `machines.C1.smbios.serial` 从 `DELTA-001` 改为 `GAMMA-001`，保持产品名、DHCP 规则和 EFI 源码不变。重新构建并启动服务和 C1，对照[两次会话的日志](../common/evidence.md)。
+
+两次的 `http.log` 中都应出现 `GET /gamma.efi`。第一次串口输出 `DENY - SERIAL MISMATCH`，第二次应显示 `ALLOW - SERIAL MATCH`。此时产品名仍为 `Delta`，可见程序只检查序列号。模拟序列号可以修改，不能单独用于身份认证。
+
+结束后还原序列号并重建。

@@ -6,7 +6,6 @@ if __name__ == "__main__":
     from pathlib import Path
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from config.declarations import CapabilityDhcp, DhcpMode, Machine
 from config.resolve import NetworkPlan, ResolvedLab
 from config.schema import require
 
@@ -14,11 +13,7 @@ from config.schema import require
 HTTP_READY = "HTTP ready"
 
 
-def dhcp_config(lab: ResolvedLab) -> str:
-    return render_dhcp(lab.network, lab.spec.machines)
-
-
-def render_dhcp(plan: NetworkPlan, machines: dict[str, Machine]) -> str:
+def dhcp_config(plan: NetworkPlan) -> str:
     net = plan.spec
     dhcp = net.dhcp
     iface = plan.interface
@@ -28,15 +23,13 @@ def render_dhcp(plan: NetworkPlan, machines: dict[str, Machine]) -> str:
     if dhcp.logDhcp:
         lines.append("log-dhcp")
     lines.append("log-facility=-")
-    if plan.requires_tftp:
-        lines.append("enable-tftp")
-    tags = dict.fromkeys(condition.removeprefix("!") for mode in plan.modes
-                         for condition in dhcp.bootTags[mode])
-    if any(dhcp.matches[tag].noOverride for tag in tags):
+    lines.append("enable-tftp")
+    if dhcp.noOverride:
         lines.append("dhcp-no-override")
-    for tag in tags:
-        match = dhcp.matches[tag]
-        if match.vendorClass is not None:
+    for tag, match in dhcp.matches.items():
+        if match.mac is not None:
+            lines.append(f"dhcp-mac=set:{tag},{match.mac}")
+        elif match.vendorClass is not None:
             lines.append(f"dhcp-vendorclass=set:{tag},{match.vendorClass}")
         elif match.userClass is not None:
             lines.append(f"dhcp-userclass=set:{tag},{match.userClass}")
@@ -45,25 +38,10 @@ def render_dhcp(plan: NetworkPlan, machines: dict[str, Machine]) -> str:
         for code, value in (match.forceOptions or {}).items():
             lines.append(f"dhcp-option-force=tag:{tag},{code},{value}")
 
-    def boot(mode: DhcpMode, filename: str, mac_tag: str | None = None):
-        conditions = [*dhcp.bootTags[mode]]
-        if mac_tag is not None:
-            conditions.append(mac_tag)
-        selectors = ",".join(f"tag:{tag}" for tag in conditions)
-        target = f"{filename},,{iface.ip}" if mode == "pxe" else plan.url(mode, filename)
+    for rule in dhcp.bootRules:
+        selectors = ",".join(f"tag:{tag}" for tag in rule.tags)
+        target = rule.file if rule.serverAddress is None else f"{rule.file},,{rule.serverAddress}"
         lines.append(f"dhcp-boot={selectors},{target}")
-
-    if isinstance(dhcp, CapabilityDhcp):
-        for mode, filename in dhcp.bootRules.items():
-            boot(mode, filename)
-    else:
-        if not dhcp.bootFiles.keys() <= machines.keys():
-            raise ValueError("按 MAC 分派需要对应的机器声明")
-        for name, files in dhcp.bootFiles.items():
-            tag = dhcp.mac_tag(name, machines[name].nic.mac)
-            lines.append(f"dhcp-mac=set:{tag},{machines[name].nic.mac}")
-            for mode, filename in files.items():
-                boot(mode, filename, tag)
     return "\n".join(lines) + "\n"
 
 

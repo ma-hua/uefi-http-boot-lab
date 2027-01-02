@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "infra" / "src"))
 from orchestration import build
 from providers import firmware
 from providers import qemu
-from providers.network import dhcp_config, render_dhcp
+from providers.network import dhcp_config
 from config import model
 from providers import service
 
@@ -58,8 +58,10 @@ class LabTests(unittest.TestCase):
         self.assertEqual(data["BootOrder"], bytes.fromhex("020100010101"))
         self.assertIn(m.httpBoot.url.encode(), data["Boot0100"])
         self.assertNotIn(b"http://", data["Boot0101"])
-        self.assertEqual(lab.entries["C1"]["http"].url, "http://192.0.2.1/http.efi")
-        self.assertEqual(lab.entries["C1"]["pxe"].url, "tftp://192.0.2.1/pxe.efi")
+        lines = dhcp_config(lab.network).splitlines()
+        self.assertEqual([line for line in lines if line.startswith("dhcp-boot=")], [
+            "dhcp-boot=tag:web,http://192.0.2.1/http.efi",
+            "dhcp-boot=tag:pxe,pxe.efi,,192.0.2.1"])
         _, lab = self.open_lab("LAB-03")
         self.assertIn("serial=DELTA-001", " ".join(qemu.command(lab.spec, lab.selection("C1"), "vars.fd")))
 
@@ -68,18 +70,14 @@ class LabTests(unittest.TestCase):
         machine = lab.spec.machines["C2"]
         selected = lab.selection("C2")
         self.assertEqual(selected.order, ["uri", "http", "pxe"])
-        self.assertEqual([lab.entries["C2"][mode].filename for mode in selected.order],
-                         ["uri-failed.efi", "http.efi", "pxe.efi"])
         data = {v.name: v.data for v in firmware.records(cfg["lab"], machine, selected.order[0])}
         self.assertEqual(data["BootOrder"], bytes.fromhex("000101010201"))
         self.assertIn(b"/uri-failed.efi", data["Boot0100"])
         self.assertNotIn(b"http://", data["Boot0101"])
-        self.assertIn("dhcp-boot=tag:web,tag:mac-525400420002,http://192.0.2.1/http.efi",
-                      dhcp_config(lab).splitlines())
 
     def test_mixed_boot(self):
         cfg, lab = self.open_lab("LAB-05")
-        lines = dhcp_config(lab).splitlines()
+        lines = dhcp_config(lab.network).splitlines()
         self.assertFalse(any("dhcp-mac" in line or "tag:C" in line for line in lines))
         self.assertIn("dhcp-userclass=set:ipxe,iPXE", lines)
         self.assertIn("dhcp-vendorclass=set:pxe,PXEClient", lines)
@@ -88,7 +86,6 @@ class LabTests(unittest.TestCase):
         self.assertEqual([line for line in lines if line.startswith("dhcp-boot=")], [
             "dhcp-boot=tag:ipxe,http://192.0.2.1/entry.ipxe",
             "dhcp-boot=tag:pxe,tag:x64,tag:!ipxe,snponly.efi,,192.0.2.1"])
-        self.assertEqual(dhcp_config(lab), render_dhcp(lab.network, {}))
         mixed = deepcopy(cfg)
         mixed["network"]["dhcp"]["bootFiles"] = {}
         with self.assertRaises(ValueError):
@@ -105,7 +102,7 @@ class LabTests(unittest.TestCase):
 
     def test_lab_06_deployment_decision(self):
         cfg, lab = self.open_lab("LAB-06")
-        self.assertEqual([line for line in dhcp_config(lab).splitlines() if line.startswith("dhcp-boot=")], [
+        self.assertEqual([line for line in dhcp_config(lab.network).splitlines() if line.startswith("dhcp-boot=")], [
             "dhcp-boot=tag:ipxe,tag:x64,http://192.0.2.1/preboot.efi",
             "dhcp-boot=tag:pxe,tag:x64,tag:!ipxe,snponly.efi,,192.0.2.1"])
         state = yaml.safe_load(Path("deployment-manifest.yaml").read_text())
@@ -250,11 +247,12 @@ class LabTests(unittest.TestCase):
 
     def test_static_url_is_local(self):
         cfg, lab = self.open_lab("LAB-04B")
-        dhcp = dhcp_config(lab)
-        for forbidden in ("dhcp-mac", "dhcp-boot", "HTTPClient", "enable-tftp"):
+        dhcp = dhcp_config(lab.network)
+        self.assertIn("enable-tftp", dhcp)
+        for forbidden in ("dhcp-mac", "dhcp-boot", "HTTPClient"):
             self.assertNotIn(forbidden, dhcp)
         for name, role in (("C1", "gamma"), ("C2", "delta")):
-            url = lab.entries[name]["uri"].url
+            url = lab.spec.machines[name].httpBoot.url
             self.assertTrue(url.endswith(f"/{role}/boot.efi"))
             self.assertEqual(cfg["publish"][role + "/boot.efi"]["grub"], f"config/{role}.cfg")
             self.assertIn("loadenv", lab.assets[role + "/boot.efi"].modules)
@@ -265,7 +263,7 @@ class LabTests(unittest.TestCase):
         lab = model.validate(cfg)
         after = {p: records for p, _, records in build.boot_images(lab, Path("build"))}
         self.assertEqual([p.name for p in before if before[p] != after[p]], ["C1-uri.fd"])
-        self.assertEqual(dhcp_config(lab), dhcp)
+        self.assertEqual(dhcp_config(lab.network), dhcp)
 
     def test_invalid_inputs(self):
         with self.assertRaises(ValueError):
@@ -274,7 +272,7 @@ class LabTests(unittest.TestCase):
         for path, bad in [
             ("machines.C1.nic.mac", cfg["machines"]["C2"]["nic"]["mac"]),
             ("machines.C1.memoryMib", 512),
-            ("machines.C1.httpBoot.url", "http://192.0.2.1/absent.efi"),
+            ("machines.C1.httpBoot.url", "http://example/boot\0.efi"),
             ("machines.C1.disk", "missing"),
             ("machines.C1.bootOrder", ["uri", "uri"]),
             ("storage.esp.endMiB", 50),

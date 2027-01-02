@@ -2,7 +2,7 @@
 
 This lab investigates whether UEFI HTTP Boot requires DHCP when the boot URI is preconfigured. Three clients with different IPv4 configurations are tested with and without a DHCP server.
 
-![LAB-01 topology showing the boot server, UEFI network adapter settings, IPv4 settings for each boot option, and boot URIs for C1, C2, and C3](../assets/diagrams/lab-01-architecture.png)
+![LAB-01 topology showing the boot server, UEFI network adapter settings, IPv4 settings for each boot option, and boot URIs for C1, C2, and C3](../assets/diagrams/lab-01-architecture.svg)
 
 <a id="paths"></a>
 ## 01 URI-based HTTP Boot on the three clients
