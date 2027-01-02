@@ -16,7 +16,7 @@ publish:
   pxe.efi: {efi: src/pxe.c}
   uri-failed.efi: {efi: src/uri-failed.c}
 
-# uri 从固件读取 URL，http 和 pxe 从 DHCP 取得 HTTP 或 TFTP 目标。
+# http-uri 使用固件中的 URL，http-dhcp 和 pxe 从 DHCP 获取各自的引导目标。
 machines:
   C1:
     nic:
@@ -24,7 +24,7 @@ machines:
       mac: "52:54:00:42:00:01"
       ipv4:
         mode: dhcp
-    bootOrder: [uri, http, pxe]
+    bootOrder: [http-uri, http-dhcp, pxe]
     httpBoot:
       url: http://192.0.2.1/uri.efi
       ipv4:
@@ -35,7 +35,7 @@ machines:
       mac: "52:54:00:42:00:02"
       ipv4:
         mode: dhcp
-    bootOrder: [uri, http, pxe]
+    bootOrder: [http-uri, http-dhcp, pxe]
     httpBoot:
       url: http://192.0.2.1/uri-failed.efi
       ipv4:

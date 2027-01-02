@@ -152,21 +152,22 @@ class ResolvedLab:
         machine = self.spec.machines[name]
         disk = disk if disk is not None else machine.disk
         require(disk is None or disk in self.disks, f"machines.{name}.disk 未声明磁盘 {disk}")
-        order = boot_order(machine, machine.bootOrder[0] if first is None else first)
+        order = machine.bootOrder or []
+        if first is not None:
+            require(order, f"{name} SeaBIOS 不支持 --boot")
+            order = boot_order(machine, first)
         return Selection(name, self.spec.platform_for(name), order, disk)
 
 
 def check_boot_order(name: str, machine: Machine):
     order = machine.bootOrder
-    require(order and len(order) == len(set(order)), name + " 启动顺序错误")
-    bios = isinstance(machine.firmware, SeaBios)
-    # SeaBIOS 由网卡 ROM 发起一次网络启动，不支持 OVMF 的多项 BootOrder。
-    if bios:
-        require(len(order) == 1 and order[0] in ("pxe", "ipxe"), name + " ROM 需指定一个 PXE 或 iPXE 入口")
-    else:
-        require("ipxe" not in order, name + " OVMF 不能直接使用 iPXE 启动项")
-    require(("uri" in order) == (machine.httpBoot is not None),
-            f"machines.{name}.httpBoot 与 uri 启动项不对应")
+    if isinstance(machine.firmware, SeaBios):
+        require(order is None, f"machines.{name}.bootOrder 仅适用于 OVMF")
+        require(machine.httpBoot is None, f"machines.{name}.httpBoot 仅适用于 OVMF")
+        return
+    require(order and len(order) == len(set(order)), f"machines.{name}.bootOrder 必须非空且不能重复")
+    require(("http-uri" in order) == (machine.httpBoot is not None),
+            f"machines.{name}.httpBoot 与 http-uri 启动项不对应")
     if machine.httpBoot:
         url = machine.httpBoot.url
         require(url and url.isascii() and "\0" not in url,
@@ -186,7 +187,7 @@ def check_machine(name: str, machine: Machine, platform: Platform, disks: dict[s
                 f"{path}.firmware.bootDevices 需包含 network 且不可重复")
         require(fw.menuTimeoutMs is None or fw.menu == "enabled", f"{path}.firmware.menuTimeoutMs 需要启用菜单")
         require(fw.serialPort is None or platform.serial != "none", f"{path}.firmware.serialPort 需要串口")
-        require(nic.rom, f"{path}.nic.rom iPXE 网络启动需要网卡 ROM")
+        require(nic.rom, f"{path}.nic.rom SeaBIOS 网络启动需要网卡 ROM")
     require(machine.disk is None or machine.disk in disks, f"{path}.disk 未声明磁盘 {machine.disk}")
     if machine.smbios:
         try:

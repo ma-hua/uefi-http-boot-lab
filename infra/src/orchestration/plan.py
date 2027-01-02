@@ -54,15 +54,14 @@ def plan(lab: ResolvedLab, args):
             print("  SMBIOS", *astuple(m.smbios))
         numbers = boot_ids(m) if isinstance(fw, Ovmf) else {}
         for mode in order:
-            origin = "固件 URL" if mode == "uri" else "DHCP " + mode.upper()
-            if mode == "uri":
+            origin = mode
+            if mode == "http-uri":
                 config = m.httpBoot.ipv4
                 ipv4 = f"static {config.address}  网关 {config.gateway}" if config.mode == "static" else "dhcp"
-                origin += f"（IPv4 设备路径: {ipv4}） → {m.httpBoot.url}"
-            if mode != "uri" and not enabled:
+                origin += f" 固件 URL（IPv4 设备路径: {ipv4}） → {m.httpBoot.url}"
+            elif not enabled:
                 origin += "（未启用）"
-            label = f"Boot{numbers[mode]:04X}" if mode in numbers else "SeaBIOS ROM"
-            print(f"  {label}  {origin}")
+            print(f"  Boot{numbers[mode]:04X}  {origin}")
         if disk:
             s = cfg.storage
             sample = lab.disks[disk]

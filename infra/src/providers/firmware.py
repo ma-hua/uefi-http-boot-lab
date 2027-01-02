@@ -37,7 +37,7 @@ def network_option(lab, machine, mode):
     mac = bytes.fromhex(nic.mac.replace(":", ""))
     path += node(3, 11, mac.ljust(32, b"\0") + b"\x01")
     ipv4 = bytes(IPV4_PAYLOAD.size)
-    if mode == "uri" and machine.httpBoot.ipv4.mode == "static":
+    if mode == "http-uri" and machine.httpBoot.ipv4.mode == "static":
         config = machine.httpBoot.ipv4
         interface = IPv4Interface(config.address)
         ipv4 = IPV4_PAYLOAD.pack(
@@ -49,7 +49,7 @@ def network_option(lab, machine, mode):
     path += node(3, 12, ipv4)
     # 固定 URL 写入 URI 节点。DHCP HTTP 用空 URI 节点，PXE 无 URI 节点。
     if mode != "pxe":
-        uri = machine.httpBoot.url.encode("ascii") + b"\0" if mode == "uri" else b""
+        uri = machine.httpBoot.url.encode("ascii") + b"\0" if mode == "http-uri" else b""
         path += node(3, 24, uri)
     return load_option(lab + " " + mode.upper(), path)
 

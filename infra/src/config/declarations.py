@@ -9,7 +9,7 @@ DeviceName = Annotated[str, r"[a-zA-Z][a-zA-Z0-9_-]{0,14}"]
 ResourceName = Annotated[str, r"\w[\w.-]*"]
 RelativePath = Annotated[str, r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]*(/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)*"]
 Size = Annotated[int, range(1, 2**31)]
-BootMode = Literal["uri", "http", "pxe", "ipxe"]
+BootMode = Literal["http-uri", "http-dhcp", "pxe"]
 ComPort = Literal[0x3F8, 0x2F8, 0x3E8, 0x2E8]
 
 
@@ -162,8 +162,8 @@ class Machine:
     memoryMiB: Size
     firmware: Ovmf | SeaBios
     nic: Nic
-    bootOrder: list[BootMode]
     disk: ResourceName | None
+    bootOrder: list[BootMode] | None = None
     httpBoot: HttpBoot | None = None
     smbios: Smbios | None = None
     platform: PlatformOverrides | None = None

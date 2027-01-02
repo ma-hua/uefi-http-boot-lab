@@ -34,7 +34,7 @@ class PublishingTests(unittest.TestCase):
             "lab": "example",
             "network": {"dhcp": {"matches": {}, "bootRules": []}},
             "machines": {"C1": {"nic": {"tap": "tap1", "mac": "52:54:00:00:00:01", "ipv4": {"mode": "dhcp"}},
-                                "bootOrder": ["uri"], "httpBoot": {"url": "http://192.0.2.1/boot", "ipv4": {"mode": "dhcp"}}}},
+                                "bootOrder": ["http-uri"], "httpBoot": {"url": "http://192.0.2.1/boot", "ipv4": {"mode": "dhcp"}}}},
             "publish": {"boot": {"prebuiltEfi": "optional/loader.efi"},
                         "next": {"ipxe": str(self.script)},
                         "data.efi": {"file": "optional/data.bin"}},

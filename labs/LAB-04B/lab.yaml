@@ -26,7 +26,7 @@ machines:
       mac: "52:54:00:42:00:01"
       ipv4:
         mode: dhcp
-    bootOrder: [uri]
+    bootOrder: [http-uri]
     httpBoot:
       url: http://192.0.2.1/gamma/boot.efi
       ipv4:
@@ -37,7 +37,7 @@ machines:
       mac: "52:54:00:42:00:02"
       ipv4:
         mode: dhcp
-    bootOrder: [uri]
+    bootOrder: [http-uri]
     httpBoot:
       url: http://192.0.2.1/delta/boot.efi
       ipv4:
