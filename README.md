@@ -5,6 +5,7 @@ This project provides a reproducible UEFI HTTP Boot environment for exploring ho
 ## Getting started
 
 - [Quick Start](docs/quickstart/QuickStart.md) — Set up your environment on Windows with WSL2, then build and run a lab.
+- [DHCP server design](docs/common/dhcp.md) — Trace a boot request from YAML rules to dnsmasq replies and file downloads.
 - [Lab YAML field reference](docs/common/configuration.md) — Field meanings, accepted values, defaults, and constraints in `defaults.yaml` and `lab.yaml`.
 
 ## Lab manuals

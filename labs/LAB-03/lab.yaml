@@ -18,7 +18,7 @@ machines:
       mac: "52:54:00:42:00:01"
       ipv4:
         mode: dhcp
-    bootOrder: [http]
+    bootOrder: [http-dhcp]
     smbios:
       manufacturer: Lab
       product: Delta

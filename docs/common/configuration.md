@@ -35,6 +35,8 @@ Only `hostUser`, `platform`, `network`, and `machineDefaults` are allowed in the
 
 ## `network`
 
+See [DHCP server design](dhcp.md) for how request tags select boot files across firmware and iPXE startup stages.
+
 | Field | Description and accepted values | Default |
 |---|---|---|
 | `bridge` | Lab bridge name | `br0` |
@@ -80,21 +82,22 @@ Whenever dnsmasq runs, it serves `build/www` over TFTP, even with no boot rules.
 | `platform` | Per-machine platform settings | Inherits the lab's `platform` settings |
 | `firmware` | Firmware type and settings | OVMF |
 | `nic` | Virtual network adapter and its IPv4 settings | Required |
-| `bootOrder` | Network boot entries in priority order. The list must be nonempty and contain no duplicates. | Required |
-| `httpBoot` | Target and IPv4 settings for the fixed-URL boot entry | Required when `bootOrder` includes `uri`. Omit otherwise. |
+| `bootOrder` | UEFI boot entries in priority order. The list must be nonempty and contain no duplicates. | Required for OVMF. Omit for SeaBIOS. |
+| `httpBoot` | Target and IPv4 settings for the fixed-URL boot entry | Required when `bootOrder` includes `http-uri`. Omit otherwise. |
 | `smbios` | SMBIOS Type 1 system information | Optional |
 | `disk` | Disk name from `storage.disks`. `null` means no disk is attached. | `null` |
 
 ### `bootOrder` values
 
-| Value | Boot target | Firmware |
+| Value | UEFI boot entry | Source of the boot target |
 |---|---|---|
-| `uri` | Fixed URL stored in the firmware boot entry as `httpBoot.url` | OVMF |
-| `http` | HTTP URL supplied by DHCP | OVMF |
-| `pxe` | TFTP boot file obtained through PXE | OVMF, SeaBIOS |
-| `ipxe` | Network boot initiated by iPXE in the NIC ROM | SeaBIOS |
+| `http-uri` | HTTP Boot | The firmware stores `httpBoot.url` in the URI device path node. |
+| `http-dhcp` | HTTP Boot | The URI node is empty. DHCP supplies the boot URI. |
+| `pxe` | PXE Boot | PXE discovers the TFTP server and boot filename. |
 
-OVMF accepts multiple entries, such as `[uri, http, pxe]`. SeaBIOS accepts only one network entry. For SeaBIOS, `firmware.bootDevices` determines the relative priority of network and disk boot.
+For example, `bootOrder: [http-uri, http-dhcp, pxe]` tries the fixed URL first. Use `--boot http-dhcp` to try the DHCP-provided URI first while preserving the relative order of the other entries. The URL source is independent of how the client obtains its IPv4 address.
+
+For SeaBIOS, set the device priority with `firmware.bootDevices` and select the network boot ROM with `nic.rom`. For example, [LAB-05 C2](../../labs/LAB-05/lab.yaml) loads iPXE from the NIC ROM. Omit `bootOrder` and `httpBoot`. The `--boot` option applies only to OVMF.
 
 ### `firmware`
 

@@ -152,15 +152,19 @@ def client(lab: ResolvedLab, args):
     run_dir = session / (name + "-" + str(time.time_ns()))
     run_dir.mkdir()
     var = None
-    if isinstance(cfg.machines[name].firmware, Ovmf):
+    machine = cfg.machines[name]
+    if isinstance(machine.firmware, Ovmf):
+        boot = dict(bootOrder=order)
         var = run_dir / "vars.fd"
         shutil.copyfile(Path("build") / selected.vars_file, var)
         shutil.chown(var, user=host)
+    else:
+        boot = dict(bootDevices=machine.firmware.bootDevices, rom=machine.nic.rom)
     command = qemu.command(cfg, selected, var, headless=args.headless)
-    record = dict(machine=name, bootOrder=order, disk=disk,
+    record = dict(machine=name, **boot, disk=disk,
                   dhcp=state["dhcp"], qemu=command)
     (run_dir / "launch.yaml").write_text(yaml.safe_dump(record, sort_keys=False))
-    print(cfg.lab, name, order, disk, run_dir, flush=True)
+    print(cfg.lab, name, boot, disk, run_dir, flush=True)
     groups = ["-G", "kvm"] if selected.platform.accelerator == "kvm" else []
     cmd = ["nsenter", "-t", pid, "-n", "runuser", *groups, "-u", host, "--", "env",
            "GDK_BACKEND=x11", "DISPLAY=" + os.environ.get("DISPLAY", ":0"), *command]

@@ -144,7 +144,7 @@ class DeclarationTests(unittest.TestCase):
         lab = resolve(bind(Lab, declaration("LAB-02")))
         self.assertIn("enable-tftp", dhcp_config(lab.network))
         selected = lab.selection("C1", "pxe")
-        self.assertEqual(selected.order, ["pxe", "uri", "http"])
+        self.assertEqual(selected.order, ["pxe", "http-uri", "http-dhcp"])
         self.assertIsNone(selected.disk)
         machine = lab.spec.machines["C1"]
         self.assertEqual(boot_ids(machine)["pxe"], 0x102)
@@ -256,7 +256,9 @@ class DeclarationTests(unittest.TestCase):
         data["network"]["httpPort"] = 8080
         data["machines"]["C1"]["httpBoot"]["url"] = "http://192.0.2.1:8080/one.efi"
         lab = resolve(bind(Lab, data))
-        self.assertEqual(lab.selection("C2").order, ["ipxe"])
+        self.assertEqual(lab.selection("C2").order, [])
+        with self.assertRaisesRegex(ValueError, "--boot"):
+            lab.selection("C2", "pxe")
         self.assertEqual(lab.selection("C3").order, ["pxe"])
         self.assertIn("dhcp-boot=tag:ipxe,http://192.0.2.1/entry.ipxe", dhcp_config(lab.network))
         for name in ("C1", "C999"):
@@ -290,8 +292,15 @@ class DeclarationTests(unittest.TestCase):
 
     def test_bios_cannot_use_uefi_entry(self):
         data = declaration("LAB-05")
-        data["machines"]["C2"]["bootOrder"] = ["http"]
-        with self.assertRaisesRegex(ValueError, "C2"):
+        for order in (["pxe"], ["http-dhcp"], []):
+            data["machines"]["C2"]["bootOrder"] = order
+            with self.assertRaisesRegex(ValueError, "C2.bootOrder"):
+                resolve(bind(Lab, data))
+
+    def test_ovmf_requires_boot_order(self):
+        data = declaration("LAB-02")
+        del data["machines"]["C1"]["bootOrder"]
+        with self.assertRaisesRegex(ValueError, "C1.bootOrder"):
             resolve(bind(Lab, data))
 
     def test_bios_options_are_independent(self):

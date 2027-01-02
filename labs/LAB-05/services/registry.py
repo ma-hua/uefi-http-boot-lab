@@ -39,7 +39,8 @@ def validate(config, machines, assets):
     for script in scripts:
         require(assets.get(script) == "ipxe", f"缺少 iPXE 脚本 {script}")
     for name, machine in machines.items():
-        if not {"ipxe", "pxe"}.intersection(machine["bootOrder"]):
+        # LAB-05 的注册客户端分别从网卡 ROM 和 UEFI PXE 进入 iPXE。
+        if not machine["nic"].get("rom") and "pxe" not in machine.get("bootOrder", []):
             continue
         identity = machine.get("smbios")
         require(identity, name + " 注册需要 SMBIOS")

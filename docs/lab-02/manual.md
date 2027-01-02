@@ -5,7 +5,7 @@ This lab tests how UEFI firmware follows `BootOrder` and what happens when the f
 <a id="architecture"></a>
 ## 01 Lab architecture
 
-![C1 boots three times with a different first option each time. C2 falls back from URI to HTTP during a single boot.](../assets/diagrams/lab-02-boot-order.svg)
+![C1 boots three times with a different first option each time. C2 falls back from a fixed HTTP URL to a DHCP-provided HTTP URL during a single boot.](../assets/diagrams/lab-02-boot-order.svg)
 
 <a id="start"></a>
 ## 02 Prepare the lab
@@ -46,7 +46,7 @@ network:
 
 machines:
   C1:
-    bootOrder: [uri, http, pxe]
+    bootOrder: [http-uri, http-dhcp, pxe]
     httpBoot:
       url: http://192.0.2.1/uri.efi
       ipv4:
@@ -56,15 +56,15 @@ machines:
 Boot C1 three times, running one command at a time. For each run, `--boot` moves the selected option to the front of the boot order. The remaining options keep their relative order, and the DHCP configuration stays the same.
 
 ```sh
-sudo bash labs/LAB-02/lab.sh C1 --boot uri
-sudo bash labs/LAB-02/lab.sh C1 --boot http
+sudo bash labs/LAB-02/lab.sh C1 --boot http-uri
+sudo bash labs/LAB-02/lab.sh C1 --boot http-dhcp
 sudo bash labs/LAB-02/lab.sh C1 --boot pxe
 ```
 
 | Command option | First boot entry | File loaded | Expected serial output |
 |---|---|---|---|
-| `--boot uri` | `Boot0100` · Firmware URI | [uri.efi](../../labs/LAB-02/src/uri.c) | URI / EFI RUNNING |
-| `--boot http` | `Boot0101` · DHCP HTTP | [http.efi](../../labs/LAB-02/src/http.c) | HTTP / EFI RUNNING |
+| `--boot http-uri` | `Boot0100` · Firmware URI | [uri.efi](../../labs/LAB-02/src/uri.c) | URI / EFI RUNNING |
+| `--boot http-dhcp` | `Boot0101` · DHCP HTTP | [http.efi](../../labs/LAB-02/src/http.c) | HTTP / EFI RUNNING |
 | `--boot pxe` | `Boot0102` · PXE | [pxe.efi](../../labs/LAB-02/src/pxe.c) | PXE / EFI RUNNING |
 
 <a id="fallback"></a>
@@ -74,7 +74,7 @@ sudo bash labs/LAB-02/lab.sh C1 --boot pxe
 sudo bash labs/LAB-02/lab.sh C2
 ```
 
-Keep the default order `uri → http → pxe`. Watch for both messages in sequence during a single boot.
+Keep the default order `http-uri → http-dhcp → pxe`. Watch for both messages in sequence during a single boot.
 
 1. The firmware successfully downloads [uri-failed.efi](../../labs/LAB-02/src/uri-failed.c). The program prints `URI / EFI FAILED / EFI_UNSUPPORTED` and returns `EFI_UNSUPPORTED` to the firmware.
 2. The firmware automatically tries the next boot option and loads [http.efi](../../labs/LAB-02/src/http.c). The program prints `HTTP / EFI RUNNING` and continues running.

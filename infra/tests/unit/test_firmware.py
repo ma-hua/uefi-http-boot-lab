@@ -30,7 +30,7 @@ class FirmwareTests(unittest.TestCase):
         lab = resolve_config(data)
         self.assertEqual(lab.assets, original.assets)
         self.assertEqual(lab.network, original.network)
-        option = firmware.network_option(lab.spec.lab, lab.spec.machines["C1"], "uri")
+        option = firmware.network_option(lab.spec.lab, lab.spec.machines["C1"], "http-uri")
         self.assertIn(url.encode() + b"\0", option)
 
     def test_lab01_ipv4_declarations_and_nic_records(self):
@@ -44,7 +44,7 @@ class FirmwareTests(unittest.TestCase):
                 if uri_static:
                     self.assertEqual(machine.httpBoot.ipv4.address, "192.0.2.23/24")
                     self.assertNotEqual(machine.httpBoot.ipv4.address, nic.ipv4.address)
-                values = {v.key: v for v in firmware.records(lab.spec.lab, machine, "uri")}
+                values = {v.key: v for v in firmware.records(lab.spec.lab, machine, "http-uri")}
                 key = (firmware.mac_name(nic.mac), ip4config.GUID)
                 if address is None:
                     self.assertNotIn(key, values)
@@ -72,15 +72,19 @@ class FirmwareTests(unittest.TestCase):
                     config = ip4config.decode(values[key])
                     self.assertEqual(config.addresses[0][0], IPv4Address("192.0.2.21"))
                     self.assertEqual(config.gateways, (IPv4Address("192.0.2.1"),))
-                for mode, number in (("uri", "Boot0100"), ("http", "Boot0101"), ("pxe", "Boot0102")):
+                for mode, number in (("http-uri", "Boot0100"), ("http-dhcp", "Boot0101"), ("pxe", "Boot0102")):
                     option = values[number, GLOBAL]
                     start = option.index(b"\x03\x0c\x1b\x00") + 4
                     expected = bytes(23)
-                    if mode == "uri":
+                    if mode == "http-uri":
                         self.assertIn(machine.httpBoot.url.encode() + b"\0", option[start + 23:])
                         if uri_static:
                             expected = (IPv4Address("192.0.2.42").packed + bytes(10) + b"\x01"
                                         + IPv4Address("192.0.2.2").packed + IPv4Address("255.255.255.0").packed)
+                    elif mode == "http-dhcp":
+                        self.assertEqual(option[start + 23:], bytes.fromhex("03180400 7fff0400"))  # 空 URI 节点、结束节点
+                    else:
+                        self.assertEqual(option[start + 23:], bytes.fromhex("7fff0400"))  # PXE 直接结束
                     self.assertEqual(option[start:start + 23], expected, mode)
 
     def test_dhcp_template_checks_only_matching_mac_and_ipv4_guid(self):
@@ -107,14 +111,14 @@ class FirmwareTests(unittest.TestCase):
     def test_static_ipv4_firmware_records_and_readback(self):
         lab = declaration(LABS / "LAB-01/lab.yaml")[1]
         c3 = lab.spec.machines["C3"]
-        records = firmware.records(lab.spec.lab, c3, "uri")
+        records = firmware.records(lab.spec.lab, c3, "http-uri")
         key = ("525400420003", ip4config.GUID)
         var = {v.key: v for v in records}[key]
         self.assertEqual(var.attr, 3)
         variable = var.data
         self.assertEqual(ip4config.checksum(variable), 0xffff)
         self.assertEqual(struct.unpack_from("<H", variable, 2)[0], 3)
-        dhcp = firmware.records(lab.spec.lab, lab.spec.machines["C1"], "uri")
+        dhcp = firmware.records(lab.spec.lab, lab.spec.machines["C1"], "http-uri")
         self.assertTrue(all(v.guid == GLOBAL and v.attr == 7 for v in dhcp))
         with patch("providers.varstore.read_variables", return_value={key: var}), redirect_stdout(StringIO()) as out:
             firmware.inspect_ipv4("unused", c3.nic.mac)
@@ -153,11 +157,11 @@ class FirmwareTests(unittest.TestCase):
     def test_boot_entries_do_not_change_with_preference(self):
         lab = declaration(LABS / "LAB-02/lab.yaml")[1]
         machine = lab.spec.machines["C1"]
-        for first, index in (("uri", 0x100), ("http", 0x101), ("pxe", 0x102)):
+        for first, index in (("http-uri", 0x100), ("http-dhcp", 0x101), ("pxe", 0x102)):
             values = firmware.records(lab.spec.lab, machine, first)
             data = {v.name: v.data for v in values}
             self.assertEqual(struct.unpack_from("<H", data.pop("BootOrder"))[0], index)
-            if first == "uri":
+            if first == "http-uri":
                 baseline = data
             self.assertEqual(data, baseline)
 
@@ -168,7 +172,7 @@ class FirmwareTests(unittest.TestCase):
         if not template.is_file() or not find_spec("virt"):
             self.skipTest("需要 OVMF 模板和 python3-virt-firmware")
         lab = declaration(LABS / "LAB-01/lab.yaml")[1]
-        values = firmware.records(lab.spec.lab, lab.spec.machines["C3"], "uri")
+        values = firmware.records(lab.spec.lab, lab.spec.machines["C3"], "http-uri")
         values.append(Variable("525400420003", b"ipv6", IP6_GUID, 3))
         with TemporaryDirectory() as folder:
             initial = Path(folder) / "initial.fd"

@@ -6,14 +6,6 @@
 
 LAB-04 由客户端 GRUB 读取服务器上的目标版本，检查本地安装状态并作出决策。[LAB-06](../lab-06/manual.md) 将决策移到服务端。客户端按产品加载探测脚本并上报状态，Deployment Controller 依据 Deployment Manifest 中的产品归属和目标版本生成部署决策。
 
-## 实验架构
-
-![远程 GRUB 配置与本地磁盘检查](../assets/diagrams/lab-04-architecture.png)
-
-[启动与磁盘配置](../../labs/LAB-04/lab.yaml) · [embedded.cfg](../../labs/LAB-04/config/embedded.cfg) · [grub.cfg](../../labs/LAB-04/config/grub.cfg) · [desired.cfg](../../labs/LAB-04/config/desired.cfg)
-
-样本盘选择 [machines.C1.disk](../../labs/LAB-04/lab.yaml) · GRUB 镜像与配置文件 [publish](../../labs/LAB-04/lab.yaml) · 样本盘与安装状态 [storage.disks](../../labs/LAB-04/lab.yaml)
-
 ## 实验前准备
 
 ```sh

@@ -24,7 +24,7 @@ machines:
       mac: "52:54:00:42:00:01"
       ipv4:
         mode: dhcp
-    bootOrder: [http]
+    bootOrder: [http-dhcp]
     disk: current
 
 # 分区边界以 MiB 表示，左闭右开。空盘只分配容量。每台机器写入自己的临时快照。

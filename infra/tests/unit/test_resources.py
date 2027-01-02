@@ -72,7 +72,6 @@ class ResourceTests(unittest.TestCase):
     def test_bios_pxe_loader_can_coexist_with_uefi_clients(self):
         data = read_yaml(LABS / "LAB-05/lab.yaml")
         del data["machines"]["C3"]
-        data["machines"]["C2"]["bootOrder"] = ["pxe"]
         data["publish"]["legacy"] = {"biosPxe": "optional/loader"}
         data["network"]["dhcp"]["bootRules"][1]["file"] = "legacy"
         lab = resolve_config(data)

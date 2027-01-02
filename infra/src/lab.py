@@ -26,7 +26,7 @@ def parse_args(argv=None):
     parser.add_argument("--machine", help="plan 筛选机器，run 启动指定机器")
     parser.add_argument("--commands", action="store_true")
     parser.add_argument("--resolved", action="store_true", help="plan：仅输出合并后的完整 YAML，无需导入固件")
-    parser.add_argument("--boot", choices=get_args(BootMode))
+    parser.add_argument("--boot", choices=get_args(BootMode), help="OVMF 首选启动项")
     parser.add_argument("--disk")
     parser.add_argument("--headless", action="store_true")
     parser.add_argument("--no-dhcp", action="store_true")

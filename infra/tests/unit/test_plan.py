@@ -45,12 +45,12 @@ class PlanTests(unittest.TestCase):
         args.no_dhcp = args.commands = True
         disabled = preview(lab, args)
         self.assertIn("DHCP 和 TFTP 均关闭", disabled)
-        self.assertIn("DHCP PXE（未启用）", disabled)
+        self.assertIn("pxe（未启用）", disabled)
         self.assertNotIn("enable-tftp", disabled)
 
     def test_plan_and_client_use_same_selection(self):
-        cases = [("LAB-02", "C1", "pxe", None), ("LAB-04", "C1", "http", "broken"),
-                 ("LAB-05", "C2", "ipxe", None)]
+        cases = [("LAB-02", "C1", "pxe", None), ("LAB-04", "C1", "http-dhcp", "broken"),
+                 ("LAB-05", "C2", None, None)]
         for folder, name, first, disk in cases:
             _, lab = declaration(LABS / folder / "lab.yaml")
             args = Namespace(machine=name, action="run", boot=first, disk=disk, commands=True,
@@ -67,14 +67,17 @@ class PlanTests(unittest.TestCase):
                     client(lab, args)
                 record = next(session.glob("*/launch.yaml"))
                 actual = yaml.safe_load(record.read_text())
-                self.assertEqual(actual["bootOrder"][0], first)
                 self.assertEqual(actual["disk"], disk)
                 command = launch.call_args.args[0]
                 self.assertEqual(command[command.index("qemu-system-x86_64"):], actual["qemu"])
                 self.assertEqual(shlex.split(line.replace("<session>", str(record.parent))), actual["qemu"])
-                if first == "ipxe":
+                if first is None:
+                    self.assertNotIn("bootOrder", actual)
+                    self.assertEqual(actual["bootDevices"], ["network"])
+                    self.assertEqual(actual["rom"], lab.spec.machines[name].nic.rom)
                     copy.assert_not_called()
                 else:
+                    self.assertEqual(actual["bootOrder"][0], first)
                     template = Path(f"build/vars/{name}-{first}.fd")
                     self.assertIn(str(template), text)
                     copy.assert_called_once_with(template, record.parent / "vars.fd")

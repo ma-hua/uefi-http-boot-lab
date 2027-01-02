@@ -53,7 +53,7 @@ class LabTests(unittest.TestCase):
     def test_boot_sources(self):
         cfg, lab = self.open_lab("LAB-02")
         m = lab.spec.machines["C1"]
-        self.assertEqual(lab.selection("C1", "pxe").order, ["pxe", "uri", "http"])
+        self.assertEqual(lab.selection("C1", "pxe").order, ["pxe", "http-uri", "http-dhcp"])
         data = {v.name: v.data for v in firmware.records(cfg["lab"], m, "pxe")}
         self.assertEqual(data["BootOrder"], bytes.fromhex("020100010101"))
         self.assertIn(m.httpBoot.url.encode(), data["Boot0100"])
@@ -69,7 +69,7 @@ class LabTests(unittest.TestCase):
         cfg, lab = self.open_lab("LAB-02")
         machine = lab.spec.machines["C2"]
         selected = lab.selection("C2")
-        self.assertEqual(selected.order, ["uri", "http", "pxe"])
+        self.assertEqual(selected.order, ["http-uri", "http-dhcp", "pxe"])
         data = {v.name: v.data for v in firmware.records(cfg["lab"], machine, selected.order[0])}
         self.assertEqual(data["BootOrder"], bytes.fromhex("000101010201"))
         self.assertIn(b"/uri-failed.efi", data["Boot0100"])
@@ -98,7 +98,7 @@ class LabTests(unittest.TestCase):
         self.assertIn("pxe-virtio.rom,disable-legacy=on", bios)
         self.assertIn("romfile=,", " ".join(qemu.command(lab.spec, lab.selection("C3"), "vars.fd")))
         self.assertEqual({path.name for path, _, _ in build.boot_images(lab, Path("build"))},
-                         {"C1-uri.fd", "C3-pxe.fd"})
+                         {"C1-http-uri.fd", "C3-pxe.fd"})
 
     def test_lab_06_deployment_decision(self):
         cfg, lab = self.open_lab("LAB-06")
@@ -262,7 +262,7 @@ class LabTests(unittest.TestCase):
         cfg["machines"]["C1"]["httpBoot"]["url"] = cfg["machines"]["C2"]["httpBoot"]["url"]
         lab = model.validate(cfg)
         after = {p: records for p, _, records in build.boot_images(lab, Path("build"))}
-        self.assertEqual([p.name for p in before if before[p] != after[p]], ["C1-uri.fd"])
+        self.assertEqual([p.name for p in before if before[p] != after[p]], ["C1-http-uri.fd"])
         self.assertEqual(dhcp_config(lab.network), dhcp)
 
     def test_invalid_inputs(self):
@@ -274,7 +274,7 @@ class LabTests(unittest.TestCase):
             ("machines.C1.memoryMib", 512),
             ("machines.C1.httpBoot.url", "http://example/boot\0.efi"),
             ("machines.C1.disk", "missing"),
-            ("machines.C1.bootOrder", ["uri", "uri"]),
+            ("machines.C1.bootOrder", ["http-uri", "http-uri"]),
             ("storage.esp.endMiB", 50),
             ("storage.disks.recovery.copyOf", "recovery"),
             ("network.dhcp.pool", ["192.0.2.1", "192.0.2.255"]),
